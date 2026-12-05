@@ -969,35 +969,42 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 // Auto-post deposit receipt JE first (DR Bank / CR 25000) so COA
                 // 25000 holds the credit before the invoice JE applies it to AR.
                 const depositAmt = toNum(invoice['Deposit']);
+                // MUST be awaited: both journals take "max entry number + 1", so running
+                // them at the same time hands both the same JE number and the unique
+                // constraint silently drops one (INV2026-00049 lost its invoice JE this way).
                 if (depositAmt > 0.005) {
-                    autoPostDepositReceiptJournal({
-                        invNo:         finalInvNo,
-                        depositAmount: depositAmt,
-                        entryDate:     invoice['Inv Date'] || getTodayDateString(),
-                        createdBy:     currentUser?.Name || 'system',
-                    }).catch(err => {
+                    try {
+                        await autoPostDepositReceiptJournal({
+                            invNo:         finalInvNo,
+                            depositAmount: depositAmt,
+                            entryDate:     invoice['Inv Date'] || getTodayDateString(),
+                            createdBy:     currentUser?.Name || 'system',
+                        });
+                    } catch (err: any) {
                         console.warn('[InvoiceCreator] deposit receipt journal failed:', err);
                         addToast(`Invoice saved, but the deposit journal entry failed: ${err.message}`, 'error');
-                    });
+                    }
                 }
 
                 // Auto-post invoice journal with COGS after inventory loop
                 // (idempotent — safe for both new invoices and Draft → Issued updates)
-                autoPostInvoiceJournal({
-                    invNo:         finalInvNo,
-                    entryDate:     invoice['Inv Date'] || getTodayDateString(),
-                    grandTotal:    totals.grandTotal,
-                    taxAmount:     totals.tax,
-                    isVAT:         invoice['Taxable'] === 'VAT',
-                    createdBy:     currentUser?.Name || 'system',
-                    brandAmounts:  Object.entries(brandTotals).map(([brand, subtotal]) => ({ brand, subtotal })).filter(b => b.subtotal > 0.005),
-                    cashbackTotal: cashbackTotal !== 0 ? cashbackTotal : undefined,
-                    costItems:     costItems.length > 0 ? costItems : undefined,
-                    depositAmount: depositAmt > 0.005 ? depositAmt : undefined,
-                }).catch(err => {
+                try {
+                    await autoPostInvoiceJournal({
+                        invNo:         finalInvNo,
+                        entryDate:     invoice['Inv Date'] || getTodayDateString(),
+                        grandTotal:    totals.grandTotal,
+                        taxAmount:     totals.tax,
+                        isVAT:         invoice['Taxable'] === 'VAT',
+                        createdBy:     currentUser?.Name || 'system',
+                        brandAmounts:  Object.entries(brandTotals).map(([brand, subtotal]) => ({ brand, subtotal })).filter(b => b.subtotal > 0.005),
+                        cashbackTotal: cashbackTotal !== 0 ? cashbackTotal : undefined,
+                        costItems:     costItems.length > 0 ? costItems : undefined,
+                        depositAmount: depositAmt > 0.005 ? depositAmt : undefined,
+                    });
+                } catch (err: any) {
                     console.warn('[InvoiceCreator] auto-post journal failed:', err);
                     addToast(`Invoice saved, but its journal entry failed: ${err.message}`, 'error');
-                });
+                }
             } else if (existingInvoice && isNowIssued) {
                 // Editing an ALREADY-ISSUED invoice: the block above intentionally
                 // skips (so the originals aren't deducted twice). Reconcile only the
