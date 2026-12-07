@@ -2,6 +2,7 @@
 
 import { supabase } from '../lib/supabase';
 import { createJournalEntry, getNextEntryNumber } from './accountingApi';
+import { selectInChunks } from '../lib/inChunks';
 
 // ── Recurring journal-entry templates ─────────────────────────────────────────
 
@@ -107,18 +108,18 @@ export const fetchAccountLedger = async (accountNumber: string): Promise<LedgerL
     if (!lines?.length) return [];
 
     const jeIds = [...new Set(lines.map((l: any) => l.journal_entry_id))];
-    const { data: jes, error: jeErr } = await supabase
+    // Batched: one .in() with every id overflows the request URL on busy accounts.
+    const jes = await selectInChunks<any>(jeIds, chunk => supabase
         .from('journal_entries')
         .select('id, entry_number, entry_date, description, reference, is_posted')
-        .in('id', jeIds);
-    if (jeErr) throw new Error(jeErr.message);
-    const jeMap = new Map((jes ?? []).map((j: any) => [j.id, j]));
+        .in('id', chunk));
+    const jeMap = new Map(jes.map((j: any) => [j.id, j]));
 
     const lineIds = lines.map((l: any) => l.id);
     const marked = new Set<string>();
     if (lineIds.length) {
-        const { data: marks } = await supabase.from('bank_rec_marks').select('line_id').in('line_id', lineIds);
-        (marks ?? []).forEach((m: any) => marked.add(m.line_id));
+        const marks = await selectInChunks<any>(lineIds, chunk => supabase.from('bank_rec_marks').select('line_id').in('line_id', chunk));
+        marks.forEach((m: any) => marked.add(m.line_id));
     }
 
     return lines
@@ -180,18 +181,17 @@ export const fetchUndepositedCheques = async (): Promise<UndepositedCheque[]> =>
     if (!lines?.length) return [];
 
     const jeIds = [...new Set(lines.map((l: any) => l.journal_entry_id))];
-    const { data: jes, error: jeErr } = await supabase
+    const jes = await selectInChunks<any>(jeIds, chunk => supabase
         .from('journal_entries')
         .select('id, entry_number, entry_date, description, reference, is_posted')
-        .in('id', jeIds);
-    if (jeErr) throw new Error(jeErr.message);
-    const jeMap = new Map((jes ?? []).map((j: any) => [j.id, j]));
+        .in('id', chunk));
+    const jeMap = new Map(jes.map((j: any) => [j.id, j]));
 
     const lineIds = lines.map((l: any) => l.id);
     const deposited = new Set<string>();
     if (lineIds.length) {
-        const { data: marks } = await supabase.from('cheque_deposit_marks').select('line_id').in('line_id', lineIds);
-        (marks ?? []).forEach((m: any) => deposited.add(m.line_id));
+        const marks = await selectInChunks<any>(lineIds, chunk => supabase.from('cheque_deposit_marks').select('line_id').in('line_id', chunk));
+        marks.forEach((m: any) => deposited.add(m.line_id));
     }
 
     return lines

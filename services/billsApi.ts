@@ -2,6 +2,7 @@
 
 import { supabase } from '../lib/supabase';
 import { Bill, BillLine } from '../types';
+import { selectInChunks } from '../lib/inChunks';
 import { createJournalEntry, getNextEntryNumber, PAYMENT_METHOD_TO_ACCOUNT } from './accountingApi';
 
 export const getNextBillNumber = async (): Promise<string> => {
@@ -42,15 +43,15 @@ export const fetchBills = async (): Promise<Bill[]> => {
     if (!bills?.length) return [];
 
     const ids = bills.map(b => b.id);
-    const { data: lines, error: linesErr } = await supabase
+    // Batched: a single .in() with every id overflows the request URL as bills grow.
+    const lines = await selectInChunks<BillLine>(ids, chunk => supabase
         .from('bill_lines')
         .select('*')
-        .in('bill_id', ids);
-    if (linesErr) throw new Error(linesErr.message);
+        .in('bill_id', chunk));
 
     return bills.map(bill => ({
         ...bill,
-        lines: (lines ?? []).filter((l: BillLine) => l.bill_id === bill.id),
+        lines: lines.filter((l: BillLine) => l.bill_id === bill.id),
     }));
 };
 

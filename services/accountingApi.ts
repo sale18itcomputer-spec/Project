@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { ChartOfAccount, JournalEntry, JournalEntryLine, BalanceSheetLine } from '../types';
 import { formatToInputDate } from '../utils/time';
+import { selectInChunks } from '../lib/inChunks';
 
 // ── Chart of Accounts ─────────────────────────────────────────────────────────
 
@@ -50,11 +51,10 @@ export const fetchJournalEntries = async (): Promise<JournalEntry[]> => {
     if (!entries?.length) return [];
 
     const ids = entries.map(e => e.id);
-    const { data: lines, error: linesErr } = await supabase
+    const lines = await selectInChunks<any>(ids, chunk => supabase
         .from('journal_entry_lines')
         .select('*')
-        .in('journal_entry_id', ids);
-    if (linesErr) throw new Error(linesErr.message);
+        .in('journal_entry_id', chunk));
 
     return entries.map(entry => {
         const entryLines = (lines ?? []).filter(l => l.journal_entry_id === entry.id);
@@ -261,13 +261,10 @@ export const computeCashFlow = async (
     const inPeriod    = (postedJEs ?? []).filter(je => je.entry_date >= dateFrom).map(je => je.id as string);
 
     const fetchLines = async (ids: string[]): Promise<any[]> => {
-        if (!ids.length) return [];
-        const { data, error } = await supabase
+        return selectInChunks<any>(ids, chunk => supabase
             .from('journal_entry_lines')
             .select('account_number, debit, credit')
-            .in('journal_entry_id', ids);
-        if (error) throw new Error(error.message);
-        return data ?? [];
+            .in('journal_entry_id', chunk));
     };
 
     // Step 2: fetch line sets in parallel.
@@ -400,12 +397,10 @@ export const computeProfitLoss = async (
 
     let rawLines: any[] = [];
     if (jeIds.length > 0) {
-        const { data: lineRows, error: lineErr } = await supabase
+        rawLines = await selectInChunks<any>(jeIds, chunk => supabase
             .from('journal_entry_lines')
             .select('account_number, debit, credit')
-            .in('journal_entry_id', jeIds);
-        if (lineErr) throw new Error(lineErr.message);
-        rawLines = lineRows ?? [];
+            .in('journal_entry_id', chunk));
     }
 
     const aggregated: Record<string, { debit: number; credit: number }> = {};
@@ -492,12 +487,11 @@ export const fetchAccountPLDetail = async (
     const jeMap = new Map((jeRows ?? []).map((r: any) => [r.id as string, r]));
 
     // Step 2: lines for this account within those JEs.
-    const { data: lineRows, error: lineErr } = await supabase
+    const lineRows = await selectInChunks<any>(jeIds, chunk => supabase
         .from('journal_entry_lines')
         .select('journal_entry_id, debit, credit, description')
         .eq('account_number', accountNumber)
-        .in('journal_entry_id', jeIds);
-    if (lineErr) throw new Error(lineErr.message);
+        .in('journal_entry_id', chunk));
 
     return ((lineRows ?? []) as any[])
         .map(row => {
@@ -565,12 +559,10 @@ export const computeBalanceSheet = async (
     // Step 2: fetch lines for those JEs only.
     let lines: any[] = [];
     if (jeIds.length > 0) {
-        const { data: lineRows, error: lineErr } = await supabase
+        lines = await selectInChunks<any>(jeIds, chunk => supabase
             .from('journal_entry_lines')
             .select('account_number, debit, credit')
-            .in('journal_entry_id', jeIds);
-        if (lineErr) throw new Error(lineErr.message);
-        lines = lineRows ?? [];
+            .in('journal_entry_id', chunk));
     }
 
     // Aggregate debit/credit per account
@@ -666,12 +658,10 @@ export const computeTrialBalance = async (
 
     let lines: any[] = [];
     if (jeIds.length > 0) {
-        const { data, error } = await supabase
+        lines = await selectInChunks<any>(jeIds, chunk => supabase
             .from('journal_entry_lines')
             .select('account_number, debit, credit')
-            .in('journal_entry_id', jeIds);
-        if (error) throw new Error(error.message);
-        lines = data ?? [];
+            .in('journal_entry_id', chunk));
     }
 
     const agg: Record<string, { debit: number; credit: number }> = {};
