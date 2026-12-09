@@ -322,7 +322,13 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
             // Draft→issued guard. Re-saving an already-Delivered DO (e.g. fixing a
             // typo) must NOT deduct the same stock a second time.
             const wasAlreadyDelivered = existingDO?.['Status'] === 'Delivered';
-            if (doc['Status'] === 'Delivered' && !wasAlreadyDelivered) {
+            // An ISSUED invoice has already deducted this stock and marked its serials Sold
+            // (InvoiceCreator, Draft → issued). Deducting again here would take a second unit
+            // from another lot of the same code. Only a DO with no issued invoice behind it
+            // moves stock.
+            const linkedInvStatus = invoices?.find(i => i['Inv No'] === doc['Inv No'])?.['Status'];
+            const invoiceAlreadyMovedStock = !!linkedInvStatus && linkedInvStatus !== 'Draft' && linkedInvStatus !== 'Cancel';
+            if (doc['Status'] === 'Delivered' && !wasAlreadyDelivered && !invoiceAlreadyMovedStock) {
                 // For each line item, find the matching in-stock inventory lot
                 // (oldest first / FIFO), deduct its qty, and collect its cost for
                 // the COGS journal entry. Deduction and cost lookup share the same
@@ -609,10 +615,19 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
     };
 
     // ── Options ───────────────────────────────────────────────────────────────
-    const invoiceOptions = useMemo(
-        () => [...new Set((invoices || []).map(i => i['Inv No']).filter(Boolean))].sort().reverse(),
-        [invoices]
-    );
+    // Newest invoice first. A plain string sort put TI… and the legacy SJ… numbers above
+    // every INV2026-… invoice, so the invoice just issued sat at the very bottom of the list.
+    // Cancelled invoices are never delivered, so they are left out.
+    const invoiceOptions = useMemo(() => {
+        const ts = (i: any) => {
+            const t = Date.parse(i?.created_at || '') || Date.parse(i?.['Inv Date'] || '');
+            return Number.isFinite(t) ? t : 0;
+        };
+        const sorted = [...(invoices || [])]
+            .filter(i => i['Inv No'] && i['Status'] !== 'Cancel')
+            .sort((a, b) => ts(b) - ts(a) || String(b['Inv No']).localeCompare(String(a['Inv No'])));
+        return [...new Set(sorted.map(i => i['Inv No'] as string))];
+    }, [invoices]);
     const companyOptions = useMemo(
         () => companies ? [...new Set(companies.map(c => c['Company Name']).filter(Boolean))].sort() as string[] : [],
         [companies]
