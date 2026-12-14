@@ -186,6 +186,14 @@ export interface ContactLog {
   [key: string]: any;
 }
 
+export type ProspectStatus = 'New' | 'Contacted' | 'Interested' | 'Not interested';
+
+export interface SiteProspect {
+  name: string;
+  note: string;
+  status: ProspectStatus;
+}
+
 export interface SiteSurveyLog {
   'Site ID'?: string;
   'Company Name'?: string;
@@ -197,6 +205,8 @@ export interface SiteSurveyLog {
   'End Time': string;
   'Remark': string;
   'Next Action (If Any)': string;
+  /** Companies found on the visit. null / '' on older surveys (read from Remark instead). */
+  'Prospects'?: SiteProspect[] | null | '';
   [key: string]: any;
 }
 

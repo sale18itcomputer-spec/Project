@@ -120,6 +120,8 @@ export const SITE_SURVEY_LOG_HEADERS = [
   'End Time',
   'Remark',
   'Next Action (If Any)',
+  // Companies found on the visit (jsonb). Must be listed: normalize() drops unlisted columns.
+  'Prospects',
 ] as const;
 
 // Headers for Meetings Sheet

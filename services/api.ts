@@ -272,6 +272,22 @@ export const batchReadRecords = async <T extends object>(sheetNames: string[], i
     return results;
 };
 
+/** One row, straight from the database — for edits that must not be built on a cached copy. */
+export const readRecordById = async (sheetName: string, primaryKeyValue: string, isB2B?: boolean) => {
+    const table = resolveTable(sheetName, isB2B);
+    const pk = PRIMARY_KEYS[sheetName];
+    if (!table || !pk) throw new Error(`No config for "${sheetName}"`);
+
+    const { data, error } = await withTimeout(
+        Promise.resolve(supabase.from(table).select('*').eq(pk, primaryKeyValue).single()),
+        DETAIL_READ_TIMEOUT_MS,
+        `Reading ${sheetName} timed out — please check your connection and try again`,
+    );
+
+    if (error) throw new Error(error.message);
+    return data;
+};
+
 export const updateRecord = async (sheetName: string, primaryKeyValue: string, payload: any, isB2B?: boolean) => {
     const table = resolveTable(sheetName, isB2B);
     const pk = PRIMARY_KEYS[sheetName];
