@@ -11,6 +11,8 @@ exports.oldBugs = [
       now: "parseCreditDays(paymentTerm ?? '') > 0 && ", before: 'false && ' },
     { name: 'due dates one day early', file: 'utils/time.ts',
       now: 'd.setDate(d.getDate() + days);\n    return toYmd(d);', before: 'd.setDate(d.getDate() + days);\n    return d.toISOString().slice(0, 10);' },
+    { name: 'overdue counted one day late', file: 'utils/collection.ts',
+      now: 'return (day(a) - day(b)) / 86_400_000;', before: 'return Math.floor((a.getTime() - b.getTime()) / 86_400_000);' },
     { name: 'Collected always $0', file: 'utils/collection.ts',
       now: "parseDate(r['RV Date'])?.getTime() ?? NaN", before: "new Date(r['RV Date'] + 'T00:00:00').getTime()" },
     { name: 'dashboard counts finalised deposits twice', file: 'utils/dashboardMetrics.ts',

@@ -72,8 +72,10 @@ function toNum(v: unknown): number {
 
 /** Days between two dates, ignoring time of day. Positive = a is after b. */
 function dayDiff(a: Date, b: Date): number {
-    const ms = a.getTime() - b.getTime();
-    return Math.floor(ms / 86_400_000);
+    // Compare calendar days. Saved dates arrive as midnight UTC, which is 07:00 here, so subtracting
+    // the times made every invoice look one day less overdue than it was.
+    const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    return (day(a) - day(b)) / 86_400_000;
 }
 
 function getAgingBucket(daysPastDue: number): AgingBucket {

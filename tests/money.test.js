@@ -68,6 +68,12 @@ test('credit that counts from delivery is not overdue before the goods arrive', 
     for (const term of ['Credit 14days', 'COD', 'Cash on delivery', '', undefined]) assert.equal(time.isDueAfterDelivery(term), false, String(term));
 });
 
+test('days overdue are counted in whole days from the saved due date', () => {
+    const days = due => computeInvoiceAR(invoice({ 'Due Date': `${due}T00:00:00+00:00` }), [], today).daysPastDue; // as the database sends it
+    assert.deepEqual(['2026-12-12', '2026-12-14', '2026-12-15', '2026-12-16'].map(days), [3, 1, 0, -1]);
+    assert.equal(computeInvoiceAR(invoice({ 'Due Date': '2026-12-14T00:00:00+00:00' }), [], today).collectionStatus, 'Overdue');
+});
+
 test('a 14-day credit from 1 December is due on 15 December, in any time zone', () => {
     const { calcDueDate } = load('utils/time');
     assert.equal(calcDueDate('2026-12-01', 'Credit 14days'), '2026-12-15');
