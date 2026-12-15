@@ -16,6 +16,8 @@ export interface CustomerDataPoint {
 
 interface Props {
   data: CustomerDataPoint[];
+  /** Revenue from every customer; shares are measured against this, not just the ten shown. */
+  grandTotal: number;
   onBarClick?: (name: string) => void;
 }
 
@@ -29,13 +31,14 @@ function formatFullCurrency(value: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 }
 
-const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, onBarClick }) => {
+const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, grandTotal, onBarClick }) => {
   const chartRef     = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isReady      = useChartReady(containerRef, chartRef, [data]);
   const [showTable, setShowTable] = useState(false);
 
   const totalValue = useMemo(() => data.reduce((s, d) => s + d.value, 0), [data]);
+  const share = (value: number) => (grandTotal > 0 ? (value / grandTotal) * 100 : 0);
   const topCustomer = data[0] ?? null;
 
   const handleDownload = useCallback(() => {
@@ -61,7 +64,7 @@ const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, onBarClick }) => {
       textStyle: { color: '#1e293b', fontFamily: 'Inter, sans-serif' },
       formatter: (params: any) => {
         const p = params[0];
-        const pct = totalValue > 0 ? ((p.value / totalValue) * 100).toFixed(1) : '0';
+        const pct = share(p.value).toFixed(1);
         const rank = data.length - p.dataIndex;
         return `
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
@@ -70,7 +73,7 @@ const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, onBarClick }) => {
           </div>
           <div style="font-weight:900;font-size:22px;color:#0f172a;letter-spacing:-1px;margin-bottom:8px;">${formatFullCurrency(p.value)}</div>
           <div style="display:flex;align-items:center;gap:6px;padding:5px 10px;background:#eff6ff;border-radius:8px;">
-            <span style="font-size:11px;color:#64748b;font-weight:600;">Share of total:</span>
+            <span style="font-size:11px;color:#64748b;font-weight:600;">Share of all revenue:</span>
             <span style="font-weight:800;color:#1d4ed8;font-size:13px;">${pct}%</span>
           </div>`;
       },
@@ -136,14 +139,11 @@ const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, onBarClick }) => {
         fontWeight: '700',
         color: 'hsl(var(--muted-foreground))',
       },
-      data: data.map((d, i) => ({
-        value: d.value,
-        label: i === data.length - 1
-          ? { show: true, position: 'insideLeft', formatter: '  #1', color: '#fff', fontWeight: '900', fontSize: 11 }
-          : {},
-      })).reverse(),
+      // Every bar shows its amount; the amber bar is #1. (A "#1" override here used to land on the
+      // SMALLEST bar, because the list is reversed for a horizontal chart.)
+      data: data.map(d => ({ value: d.value })).reverse(),
     }],
-  }), [data, totalValue]);
+  }), [data, totalValue, grandTotal]);
 
   const onEvents = useMemo(() => ({
     click: (p: any) => onBarClick?.(p.name),
@@ -186,7 +186,7 @@ const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, onBarClick }) => {
           <span className="text-lg sm:text-2xl font-black text-foreground tracking-tight">
             {formatFullCurrency(totalValue)}
           </span>
-          <span className="ml-2 text-xs text-muted-foreground font-medium">combined revenue</span>
+          <span className="ml-2 text-xs text-muted-foreground font-medium">from these {data.length} · {share(totalValue).toFixed(1)}% of all revenue</span>
         </div>
 
         {/* Toolbar */}
@@ -275,11 +275,11 @@ const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, onBarClick }) => {
                         <div className="w-16 bg-muted rounded-full h-1.5 overflow-hidden">
                           <div
                             className="h-full bg-brand-500 rounded-full"
-                            style={{ width: `${totalValue > 0 ? (d.value / totalValue) * 100 : 0}%` }}
+                            style={{ width: `${share(d.value)}%` }}
                           />
                         </div>
                         <span className="text-muted-foreground w-10 text-right">
-                          {totalValue > 0 ? `${((d.value / totalValue) * 100).toFixed(1)}%` : '0%'}
+                          {`${share(d.value).toFixed(1)}%`}
                         </span>
                       </div>
                     </td>
@@ -290,7 +290,7 @@ const AnalyticsTopCustomersChart: React.FC<Props> = ({ data, onBarClick }) => {
                 <tr className="border-t-2 border-border bg-muted/30">
                   <td className="px-4 py-2.5 font-black text-foreground uppercase text-[10px] tracking-wider" colSpan={2}>Total</td>
                   <td className="px-4 py-2.5 text-right font-black text-brand-600">{formatFullCurrency(totalValue)}</td>
-                  <td className="px-4 py-2.5 text-right font-bold text-muted-foreground">100%</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-muted-foreground">{`${share(totalValue).toFixed(1)}%`}</td>
                 </tr>
               </tfoot>
             </table>

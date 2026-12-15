@@ -328,6 +328,7 @@ export const RECEIPT_HEADERS = [
   'Currency',
   'Payment Method',
   'credit_memo_no',
+  'receipt_type',
   'Tax Type',
   'Status',
   'Payment Term',

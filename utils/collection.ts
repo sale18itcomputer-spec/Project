@@ -3,6 +3,8 @@
  *
  * No new DB tables. AR is always computed on the fly:
  *   Paid        = SUM(Receipts.Amount where Inv No matches and Status != Cancelled)
+ *                 A receipt FOR the deposit (receipt_type 'deposit') is that same Deposit money, so
+ *                 it is listed (and counts as collected) but is not subtracted a second time.
  *   Outstanding = Invoice.Amount - Invoice.Deposit - Paid
  *
  * Receipts with `Status: 'Cancelled'` do NOT count as paid. Negative amounts
@@ -29,6 +31,9 @@ export interface InvoiceAR {
     receipts: Receipt[]; // matching receipts (Status != Cancelled), oldest first
     created_at: string | undefined;
 }
+
+/** The official receipt for an invoice's deposit (see services/depositReceipt.ts). */
+export const isDepositReceipt = (r: Receipt): boolean => String(r['receipt_type'] || '') === 'deposit';
 
 /** Parse payment-term strings like "Net 30", "30 days", "COD", "60" → number of days */
 export function parseCreditDays(term?: string): number {
@@ -99,7 +104,10 @@ export function computeInvoiceAR(
     );
     matching.sort((a, b) => String(a['RV Date'] || '').localeCompare(String(b['RV Date'] || '')));
 
-    const paid = matching.reduce((sum, r) => sum + toNum(r.Amount), 0);
+    const sumOf = (list: Receipt[]) => list.reduce((sum, r) => sum + toNum(r.Amount), 0);
+    // Anything receipted as deposit beyond the invoice's Deposit field is still a payment.
+    const paid = sumOf(matching.filter(r => !isDepositReceipt(r)))
+        + Math.max(0, sumOf(matching.filter(isDepositReceipt)) - deposit);
     let outstanding = invoiced - deposit - paid;
 
     // Honor the Due Date stored on the invoice (computed from the payment term at
@@ -185,7 +193,9 @@ export function paidInRange(rows: InvoiceAR[], from: Date, to: Date): number {
     for (const row of rows) {
         for (const r of row.receipts) {
             if (isCreditApplication(r)) continue;
-            const rd = r['RV Date'] ? new Date(r['RV Date'] + 'T00:00:00').getTime() : NaN;
+            // parseDate, not `+ 'T00:00:00'`: RV Date already carries a time from the database,
+            // so appending one made every date invalid and "Collected" always showed $0.00.
+            const rd = parseDate(r['RV Date'])?.getTime() ?? NaN;
             if (!isFinite(rd)) continue;
             if (rd >= fromMs && rd <= toMs) sum += toNum(r.Amount);
         }

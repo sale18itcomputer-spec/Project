@@ -11,6 +11,7 @@ import {
     outstandingByBucket,
     paidInRange,
 } from '../../../utils/collection';
+import { isRevenueInvoice } from '../../../utils/dashboardMetrics';
 import { parseDate } from '../../../utils/time';
 import MetricCard, { StatGroup } from '../../common/MetricCard';
 
@@ -59,13 +60,14 @@ const FinancialKpiRow: React.FC = () => {
         const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
         const collectedMonth = paidInRange(rows, monthStart, monthEnd);
 
-        // Invoiced this month — net of deposit, active (non-cancelled) invoices dated this month.
+        // Invoiced this month — the full invoice value, on the same rule as the revenue charts.
+        // (A deposit is money already received against it, not a smaller invoice.)
         let invoicedMonth = 0;
         for (const inv of invoices ?? []) {
-            if (inv.Status === 'Cancel' || inv.Status === 'Draft') continue;
+            if (!isRevenueInvoice(inv)) continue;
             const d = parseDate(inv['Inv Date']);
             if (!d || d < monthStart || d > monthEnd) continue;
-            invoicedMonth += toNum(inv.Amount) - toNum(inv.Deposit);
+            invoicedMonth += toNum(inv.Amount);
         }
 
         const openTickets = (serviceTickets ?? []).filter(t => ACTIVE_TICKET_STATUSES.includes(t.status)).length;

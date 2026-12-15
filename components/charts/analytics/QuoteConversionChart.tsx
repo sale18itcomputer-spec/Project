@@ -16,6 +16,7 @@ export interface ConversionDataPoint {
   quotes: number;         // total quotations issued
   converted: number;      // won / converted to sale orders
   rate: number;           // conversion % (0‒100)
+  inProgress?: boolean;   // the month still running
 }
 
 interface Props {
@@ -34,7 +35,8 @@ const QuoteConversionChart: React.FC<Props> = ({ data }) => {
 
   // ── Summary stats ──────────────────────────────────────────────────────────
   const { avgRate, trend, totalQuotes, totalConverted } = useMemo(() => {
-    const nonEmpty = data.filter(d => d.quotes > 0);
+    // The running month is left out of the trend: a few days of quotes say nothing yet.
+    const nonEmpty = data.filter(d => d.quotes > 0 && !d.inProgress);
     const totalQuotes     = data.reduce((s, d) => s + d.quotes,     0);
     const totalConverted  = data.reduce((s, d) => s + d.converted,  0);
     const avgRate = totalQuotes > 0 ? (totalConverted / totalQuotes) * 100 : 0;

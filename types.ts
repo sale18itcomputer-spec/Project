@@ -407,6 +407,8 @@ export interface Receipt {
   'Payment Method'?: 'Cash' | 'Bank Transfer' | 'Cheque' | 'ABA' | 'KHQR' | 'Other' | 'Credit Memo';
   /** Set when Payment Method is 'Credit Memo': the negative invoice this receipt consumed. */
   'credit_memo_no'?: string;
+  /** 'deposit' = the official receipt for an invoice's deposit; posts no journal of its own. */
+  'receipt_type'?: string;
   'Tax Type'?: 'VAT' | 'NON-VAT' | 'Commercial Invoice';
   'Status': 'Draft' | 'Issued' | 'Cancelled';
   'Payment Term'?: string;

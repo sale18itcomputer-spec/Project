@@ -11,6 +11,7 @@ import FinancialKpiRow from "./FinancialKpiRow";
 
 import { Briefcase, Building, Users, MessageSquare, ClipboardList, Calendar, Loader2 } from 'lucide-react';
 import { useB2B } from "../../../contexts/B2BContext";
+import { isPipelineWon } from "../../../utils/dashboardMetrics";
 
 const DashboardContentSkeleton = () => (
   <div className="w-full lg:h-full lg:overflow-y-auto custom-scrollbar">
@@ -69,7 +70,7 @@ const Dashboard = () => {
   const stats = useMemo(() => {
     if (loading) return null;
 
-    const wonProjects = (projects || []).filter(p => p.Status === 'Closure (Win)');
+    const wonProjects = (projects || []).filter(p => isPipelineWon(p.Status));
 
     // Open Quotes: still awaiting a decision. Closed = Close (Win) / Close (Lose)
     // / Cancel (plus legacy terminal states). The substrings must match the real

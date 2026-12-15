@@ -25,6 +25,7 @@ import ErrorState from '../../common/ErrorState';
 import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
+import { isDepositReceipt } from '../../../utils/collection';
 
 const RV_COLUMNS_KEY = 'limperial-rv-columns-visibility';
 type ViewMode = 'table' | 'detail';
@@ -86,7 +87,17 @@ const ReceiptDashboard: React.FC<Props> = ({ initialPayload }) => {
             accessorKey: 'RV Date', header: 'RV Date', isSortable: true,
             cell: (v: string) => formatDisplayDate(v),
         },
-        { accessorKey: 'Inv No', header: 'Inv No', isSortable: true },
+        {
+            accessorKey: 'Inv No', header: 'Inv No', isSortable: true,
+            cell: (v: string, row: Receipt) => (
+                <span className="inline-flex items-center gap-1.5">
+                    {v}
+                    {isDepositReceipt(row) && (
+                        <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">Deposit</span>
+                    )}
+                </span>
+            ),
+        },
         { accessorKey: 'DO No', header: 'DO No', isSortable: true },
         { accessorKey: 'Company Name', header: 'Company Name', isSortable: true },
         { accessorKey: 'Contact Name', header: 'Contact Name', isSortable: true },

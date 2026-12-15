@@ -5,6 +5,7 @@ import { useB2BData } from "../../../hooks/useB2BData";
 import { useAuth } from "../../../contexts/AuthContext";
 import { parseSheetValue } from "../../../utils/formatters";
 import { computeInvoiceAR } from "../../../utils/collection";
+import { isPipelineClosed, isRevenueInvoice, pipelineStatusLabel, revenueByBrand, revenueByCustomer } from "../../../utils/dashboardMetrics";
 import { useFilter } from "../../../contexts/FilterContext";
 import DashboardFilterBar from "../components/DashboardFilterBar";
 import PendingWorks from './PendingWorks';
@@ -42,11 +43,12 @@ function getBestValue(item: any): number {
   );
 }
 
-// Revenue is recognised at the INVOICE stage (both B2C and B2B). An invoice
-// counts as revenue once it's issued and not a draft or a cancelled/void entry.
-function isRecognizedInvoice(status: any): boolean {
-  const s = String(status || '').trim().toLowerCase();
-  return s !== '' && !['draft', 'cancel', 'cancelled', 'void', 'voided'].includes(s);
+/** The label of the month / quarter / year we are still in. */
+function currentPeriodKey(period: 'monthly' | 'quarterly' | 'yearly'): string {
+  const now = new Date();
+  if (period === 'monthly') return `${MONTH_SHORT[now.getMonth()]} ${now.getFullYear()}`;
+  if (period === 'quarterly') return `Q${Math.floor(now.getMonth() / 3) + 1} ${now.getFullYear()}`;
+  return String(now.getFullYear());
 }
 
 function parseRevKey(k: string): Date {
@@ -70,7 +72,7 @@ const SectionHeader = ({ title }: { title: string }) => (
 // Main component
 // ---------------------------------------------------------------------------
 const AnalyticsDashboard: React.FC = () => {
-  const { quotations, saleOrders, projects, invoices, receipts, catalogPricelist, fetchModule } = useB2BData();
+  const { quotations, saleOrders, projects, invoices, receipts, catalogPricelist, inventoryItems, fetchModule } = useB2BData();
   const { currentUser } = useAuth();
   const { filters, setFilter } = useFilter();
 
@@ -78,7 +80,7 @@ const AnalyticsDashboard: React.FC = () => {
 
   // Single fetchModule call — owns all lazy data for this view
   useEffect(() => {
-    fetchModule('Quotations', 'Sale Orders', 'Invoices', 'Meeting_Logs', 'Raw');
+    fetchModule('Quotations', 'Sale Orders', 'Invoices', 'Meeting_Logs', 'Raw', 'Inventory');
   }, [fetchModule]);
 
   // ---------------------------------------------------------------------------
@@ -130,11 +132,15 @@ const AnalyticsDashboard: React.FC = () => {
   // `pricelist` would leave B2B brand resolution empty → every brand "Other".
   const codeToBrand = useMemo(() => {
     const map: Record<string, string> = {};
+    // Stock records first, so the catalogue wins where both know the code.
+    inventoryItems?.forEach(i => {
+      if (i.code && i.brand) map[i.code.trim().toLowerCase()] = i.brand.trim();
+    });
     catalogPricelist?.forEach(p => {
       if (p.Code && p.Brand) map[p.Code.trim().toLowerCase()] = p.Brand.trim();
     });
     return map;
-  }, [catalogPricelist]);
+  }, [catalogPricelist, inventoryItems]);
 
   // ---------------------------------------------------------------------------
   // Filter options for the filter bar
@@ -182,7 +188,7 @@ const AnalyticsDashboard: React.FC = () => {
     const counts: PendingCounts = { Quotations: 0, SaleOrders: 0, Projects: 0, Invoices: 0, Meetings: 0 };
     quotations?.forEach(q  => { if (canView(q['Created By'], q['Prepared By'])  && ['Open', 'Pending'].includes(q.Status))              counts.Quotations++; });
     saleOrders?.forEach(so => { if (canView(so['Created By'], so['Prepared By']) && ['Pending', 'Processing'].includes(so.Status))        counts.SaleOrders++; });
-    projects?.forEach(p    => { if ((isAdmin || p['Responsible By'] === name)    && !['Closure (Win)', 'Closure (Lose)'].includes(p.Status))    counts.Projects++; });
+    projects?.forEach(p    => { if ((isAdmin || p['Responsible By'] === name)    && !isPipelineClosed(p.Status))                                    counts.Projects++; });
     // Invoice payment state isn't on inv.Status (only Completed/Cancel) — it's the
     // outstanding A/R computed from the invoice's deposit + matched receipts. A
     // "pending" invoice is one still carrying an open balance.
@@ -201,7 +207,7 @@ const AnalyticsDashboard: React.FC = () => {
     }
     // Revenue = issued invoices (mode-resolved: invoices / b2b_invoices), dated by Inv Date.
     const items = (invoices || [])
-      .filter(inv => isRecognizedInvoice(inv.Status))
+      .filter(isRevenueInvoice)
       .filter(passesFilters);
     items.forEach(item => {
       const d = getBestDate(item);
@@ -216,49 +222,27 @@ const AnalyticsDashboard: React.FC = () => {
       groups[key].count++;
     });
     return Object.entries(groups)
-      .map(([name, v]) => ({ name, ...v }))
+      .map(([name, v]) => ({ name, ...v, inProgress: name === currentPeriodKey(revenuePeriod) }))
       .sort((a, b) => parseRevKey(a.name).getTime() - parseRevKey(b.name).getTime());
   }, [invoices, revenuePeriod, passesFilters, filters.year]);
 
-  const customerData: CustomerDataPoint[] = useMemo(() => {
-    const items = (invoices || [])
-      .filter(i => isRecognizedInvoice(i.Status))
-      .filter(passesFilters);
-    const map: Record<string, number> = {};
-    items.forEach(i => { const n = i['Company Name'] || 'Unknown'; map[n] = (map[n] || 0) + getBestValue(i); });
-    return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 10);
-  }, [invoices, passesFilters]);
+  // Every customer, merged across spellings. The chart shows the top ten; shares are of ALL revenue.
+  const allCustomers = useMemo(
+    () => revenueByCustomer((invoices || []).filter(isRevenueInvoice).filter(passesFilters)),
+    [invoices, passesFilters],
+  );
+  const customerData: CustomerDataPoint[] = useMemo(() => allCustomers.slice(0, 10), [allCustomers]);
+  const revenueAllCustomers = useMemo(() => allCustomers.reduce((s, c) => s + c.value, 0), [allCustomers]);
 
-  const brandData: BrandDataPoint[] = useMemo(() => {
-    const map: Record<string, number> = {};
-    // Brand revenue from issued-invoice line items (both B2C and B2B).
-    (invoices || [])
-      .filter(inv => isRecognizedInvoice(inv.Status))
-      .filter(passesFilters)
-      .forEach(inv => {
-        if (!inv.ItemsJSON) return;
-        let lineItems: any[];
-        try {
-          lineItems = typeof inv.ItemsJSON === 'string' ? JSON.parse(inv.ItemsJSON) : inv.ItemsJSON;
-          if (!Array.isArray(lineItems)) return;
-        } catch { return; }
-        lineItems.forEach(li => {
-          const code   = (li.itemCode || '').trim().toLowerCase();
-          const brand  = codeToBrand[code] || (li.Brand || li.brand || '').trim() || 'Other';
-          const amount = typeof li.amount === 'number' ? li.amount : parseFloat(li.amount) || 0;
-          if (amount > 0) map[brand] = (map[brand] || 0) + amount;
-        });
-      });
-    return Object.entries(map)
-      .map(([name, value]) => ({ name, value }))
-      .filter(d => d.value > 0)
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 10);
-  }, [invoices, passesFilters, codeToBrand]);
+  // Brand revenue from issued invoices; adds up to the same total as Revenue Growth.
+  const brandData: BrandDataPoint[] = useMemo(
+    () => revenueByBrand((invoices || []).filter(isRevenueInvoice).filter(passesFilters), codeToBrand).slice(0, 10),
+    [invoices, passesFilters, codeToBrand],
+  );
 
   const pipelineData: PipelineDataPoint[] = useMemo(() => {
     const counts: Record<string, number> = {};
-    projects?.filter(passesFilters).forEach(p => { const s = p.Status || 'Active'; counts[s] = (counts[s] || 0) + 1; });
+    projects?.filter(passesFilters).forEach(p => { const s = pipelineStatusLabel(p.Status); counts[s] = (counts[s] || 0) + 1; });
     return Object.entries(counts).map(([name, value]) => ({ name, value }));
   }, [projects, passesFilters]);
 
@@ -293,6 +277,7 @@ const AnalyticsDashboard: React.FC = () => {
       quotes,
       converted,
       rate: quotes > 0 ? (converted / quotes) * 100 : 0,
+      inProgress: name === currentPeriodKey('monthly'),
     }));
   }, [quotations, filters.year]);
 
@@ -359,7 +344,7 @@ const AnalyticsDashboard: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <PendingDistributionChart data={pendingCounts} />
           <FieldGate field="showRevenueData">
-            <AnalyticsTopCustomersChart data={customerData} onBarClick={handleCustomerClick} />
+            <AnalyticsTopCustomersChart data={customerData} grandTotal={revenueAllCustomers} onBarClick={handleCustomerClick} />
           </FieldGate>
         </div>
       </div>
@@ -368,7 +353,7 @@ const AnalyticsDashboard: React.FC = () => {
       <div className="space-y-4">
         <SectionHeader title="Portfolio & Pipelines" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <PipelineStatusChart data={pipelineData} totalProjects={projects?.length || 0} onSliceClick={handlePipelineClick} />
+          <PipelineStatusChart data={pipelineData} totalProjects={pipelineData.reduce((s, d) => s + d.value, 0)} onSliceClick={handlePipelineClick} />
           <div style={{ height: '500px' }} className="overflow-hidden rounded-xl">
             <PendingWorks />
           </div>

@@ -29,6 +29,7 @@ import ErrorState from '../../common/ErrorState';
 import { IconButton } from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { isPipelineClosed, isPipelineWon } from '../../../utils/dashboardMetrics';
 
 type ProcessedProject = PipelineProject & { calculatedDueDate: Date | null };
 
@@ -205,11 +206,11 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
 
     if (statusFilter) {
       if (statusFilter === 'Active') {
-        dataToFilter = dataToFilter.filter(item => !['Closure (Win)', 'Closure (Lose)'].includes(item.Status));
+        dataToFilter = dataToFilter.filter(item => !isPipelineClosed(item.Status));
       } else if (statusFilter === 'Won') {
-        dataToFilter = dataToFilter.filter(item => item.Status === 'Closure (Win)');
+        dataToFilter = dataToFilter.filter(item => isPipelineWon(item.Status));
       } else if (statusFilter === 'Lost') {
-        dataToFilter = dataToFilter.filter(item => item.Status === 'Closure (Lose)');
+        dataToFilter = dataToFilter.filter(item => isPipelineClosed(item.Status) && !isPipelineWon(item.Status));
       } else {
         dataToFilter = dataToFilter.filter(item => item.Status === statusFilter);
       }

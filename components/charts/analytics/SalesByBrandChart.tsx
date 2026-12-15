@@ -138,12 +138,9 @@ const SalesByBrandChart: React.FC<Props> = ({ data, onSliceClick }) => {
         fontWeight: '700',
         color: 'hsl(var(--muted-foreground))',
       },
-      data: sorted.map((d, i) => ({
-        value: d.value,
-        label: i === sorted.length - 1
-          ? { show: true, position: 'insideLeft', formatter: '  #1', color: '#fff', fontWeight: '900', fontSize: 11 }
-          : {},
-      })).reverse(),
+      // Every bar shows its amount; the amber bar is #1. (A "#1" override here used to land on the
+      // SMALLEST bar, because the list is reversed for a horizontal chart.)
+      data: sorted.map(d => ({ value: d.value })).reverse(),
     }],
   }), [sorted, totalRevenue]);
 

@@ -5,6 +5,7 @@ import * as echarts from 'echarts';
 import ReactECharts from 'echarts-for-react';
 import { Layers, Download, Table, BarChart2 } from 'lucide-react';
 import { limperialTheme, useChartReady } from '../echartsTheme';
+import { isPipelineClosed } from '../../../utils/dashboardMetrics';
 
 echarts.registerTheme('limperial', limperialTheme);
 const ECharts = ReactECharts as any;
@@ -34,7 +35,7 @@ const PipelineStatusChart: React.FC<Props> = ({ data, totalProjects, onSliceClic
   const sorted      = useMemo(() => [...data].sort((a, b) => b.value - a.value), [data]);
   const total       = data.reduce((s, d) => s + d.value, 0);
   const topStatus   = sorted[0] ?? null;
-  const activeCount = data.filter(d => !d.name.toLowerCase().includes('close')).reduce((s, d) => s + d.value, 0);
+  const activeCount = data.filter(d => !isPipelineClosed(d.name)).reduce((s, d) => s + d.value, 0);
 
   const handleDownload = useCallback(() => {
     const chart = chartRef.current?.getEchartsInstance?.();

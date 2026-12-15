@@ -4,6 +4,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Invoice, SaleOrder, ServiceTicket } from "../../../../types";
 import { useData } from "../../../../contexts/DataContext";
+import { useB2B } from "../../../../contexts/B2BContext";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { createRecord, updateRecord, uploadFile, generateInvNo, generateServiceInvNo, peekInvNo, peekServiceInvNo, releaseInvNoIfUnused } from "../../../../services/api";
 import { reconcileIssuedInvoiceEdit, reserveInvoiceSerials } from "../../../../services/reconcileInvoiceEdit";
@@ -12,6 +13,7 @@ import { isServiceInvoice, SERVICE_REMARK_PREFIX, SERVICE_REMARK_PLAIN } from ".
 import { autoPostInvoiceJournal, autoPostDepositReceiptJournal, normalizeBrand } from "../../../../services/accountingApi";
 import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage, taxTypeOrFilter, wantTaxTypeFor } from "../../../../services/inventoryApi";
 import { supabase } from "../../../../lib/supabase";
+import { createDepositReceipt } from "../../../../services/depositReceipt";
 import { formatToSheetDate, formatToInputDate, calcDueDate } from "../../../../utils/time";
 import { friendlyDbError, hasLineItemContent } from "../../../../utils/formatters";
 import PrintableInvoice from "../../../pdf/PrintableInvoice";
@@ -65,6 +67,7 @@ const getCurrencySymbol = (currency?: 'USD' | 'KHR'): string => {
 };
 
 const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice, initialData }) => {
+    const { isB2B } = useB2B();
     const { invoices, setInvoices, companies, contacts, saleOrders, pricelist, serviceTickets, fetchModule, refetchModule, setSerialNumbers } = useData();
     const { currentUser } = useAuth();
     const { addToast } = useToast();
@@ -983,6 +986,24 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     } catch (err: any) {
                         console.warn('[InvoiceCreator] deposit receipt journal failed:', err);
                         addToast(`Invoice saved, but the deposit journal entry failed: ${err.message}`, 'error');
+                    }
+                    // The customer's receipt for that money. Posts no journal of its own.
+                    try {
+                        const receipt = await createDepositReceipt({
+                            invoice,
+                            invNo: finalInvNo as string,
+                            amount: depositAmt,
+                            isB2B,
+                            createdBy: currentUser?.Name || 'system',
+                            date: invoice['Inv Date'] || getTodayDateString(),
+                        });
+                        if (receipt) {
+                            refetchModule('Receipts');
+                            addToast(`Deposit receipt ${receipt['RV No']} created`, 'success');
+                        }
+                    } catch (err: any) {
+                        console.warn('[InvoiceCreator] deposit receipt failed:', err);
+                        addToast(`Invoice saved, but the deposit receipt failed: ${err.message}`, 'error');
                     }
                 }
 

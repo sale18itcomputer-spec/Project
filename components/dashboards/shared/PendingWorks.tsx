@@ -5,6 +5,7 @@ import { useB2BData } from "../../../hooks/useB2BData";
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { parseDate } from "../../../utils/time";
+import { isPipelineClosed } from "../../../utils/dashboardMetrics";
 import { PendingWorkItem as BasePendingWorkItem } from "../../../types";
 import {
     FileText, ShoppingCart, Briefcase, FileCode, Calendar,
@@ -198,7 +199,7 @@ const PendingWorks: React.FC = () => {
         }
         if (projects) {
             for (const p of projects) {
-                if (!['Closure (Win)', 'Closure (Lose)'].includes(p.Status) && canView(p['Responsible By'])) {
+                if (!isPipelineClosed(p.Status) && canView(p['Responsible By'])) {
                     const dueDate = parseDate(p['Due Date']) || today;
                     const diff    = Math.ceil((dueDate.getTime() - todayTime) / MS_PER_DAY);
                     items.push({ id: p['Pipeline No'], type: 'pipeline', title: `Project ${p['Pipeline No']}`, subtitle: p['Company Name'], dueDate, date: p['Created Date'], time: '', status: p.Status, priority: diff < 0 ? 'critical' : diff <= 5 ? 'high' : 'medium', daysUntil: diff, iconType: 'Briefcase', link: 'projects' });

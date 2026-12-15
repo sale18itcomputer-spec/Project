@@ -338,6 +338,11 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
                                 <div className="text-[10px] text-muted-foreground">
                                     of {formatCurrencySmartly(ar.invoiced, currency)} invoiced
                                 </div>
+                                {ar.deposit > 0 && (
+                                    <div className="text-[10px] font-semibold text-muted-foreground">
+                                        {formatCurrencySmartly(ar.deposit, currency)} deposit already counted
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -13,6 +13,8 @@ export interface RevenueDataPoint {
   name: string;
   val: number;
   count: number;
+  /** The month / quarter / year still running; left out of the up/down comparison. */
+  inProgress?: boolean;
 }
 
 interface Props {
@@ -50,10 +52,12 @@ const RevenueGrowthChart: React.FC<Props> = ({ data, onBarClick }) => {
     const total = data.reduce((s, d) => s + d.val, 0);
     const peak = nonZero.length ? nonZero.reduce((a, b) => b.val > a.val ? b : a) : null;
 
+    // Compare finished periods only: a month half gone always looks "down".
+    const finished = nonZero.filter(d => !d.inProgress);
     let trend: 'up' | 'down' | 'flat' = 'flat';
-    if (nonZero.length >= 2) {
-      const last = nonZero[nonZero.length - 1].val;
-      const prev = nonZero[nonZero.length - 2].val;
+    if (finished.length >= 2) {
+      const last = finished[finished.length - 1].val;
+      const prev = finished[finished.length - 2].val;
       trend = last > prev ? 'up' : last < prev ? 'down' : 'flat';
     }
     return { total, peak, trend };
