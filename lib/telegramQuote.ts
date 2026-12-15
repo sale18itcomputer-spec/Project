@@ -18,6 +18,7 @@ import { createQuotationSheet } from '../services/b2bDb';
 import { TgSessionData } from './telegramSession';
 import { Quotation, PricelistItem, Company, Contact } from '../types';
 import { buildHtml, PdfTemplateOptions } from './pdfTemplate';
+import { defaultQuoteValidity } from '../utils/time';
 
 // ── Service-role client (bypasses RLS) ───────────────────────
 
@@ -155,12 +156,7 @@ export async function saveQuotationFromSession(
   const quoteNo = await getNextQuoteNo();
   const today = sessionData.quoteDate || new Date().toISOString().split('T')[0];
   
-  let validity = sessionData.validityDate;
-  if (!validity) {
-    const vDate = new Date();
-    vDate.setDate(vDate.getDate() + 30);
-    validity = vDate.toISOString().split('T')[0];
-  }
+  const validity = sessionData.validityDate || defaultQuoteValidity(today);
 
   const items = sessionData.items ?? [];
 
@@ -265,7 +261,7 @@ export async function generateQuotationPDF(
     headerData: {
       'Quotation ID': quoteNo,
       'Quote Date': new Date().toISOString().split('T')[0],
-      'Validity Date': new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      'Validity Date': sessionData.validityDate || defaultQuoteValidity(sessionData.quoteDate),
       'Company Name': sessionData.companyName ?? '',
       'Company Address': sessionData.companyAddress ?? '',
       'Contact Person': sessionData.contactName ?? '',

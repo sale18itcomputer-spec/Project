@@ -21,7 +21,7 @@ import EmptyState from '@/components/common/EmptyState';
 import Spinner from '@/components/common/Spinner';
 import { parseSheetValue } from '@/utils/formatters';
 
-const PAYMENT_TERM_PRESETS = ['COD', 'Credit 7days', 'Credit 14days', 'Credit 21days', 'Credit 30days'];
+const PAYMENT_TERM_PRESETS = ['COD', 'Credit 7days', 'Credit 14days', 'Credit 21days', 'Credit 30days', 'Credit 14days after delivery', 'Credit 30days after delivery'];
 
 const getTodayDateString = () => {
     const today = new Date();

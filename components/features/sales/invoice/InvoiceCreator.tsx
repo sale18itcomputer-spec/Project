@@ -14,7 +14,7 @@ import { autoPostInvoiceJournal, autoPostDepositReceiptJournal, normalizeBrand }
 import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage, taxTypeOrFilter, wantTaxTypeFor } from "../../../../services/inventoryApi";
 import { supabase } from "../../../../lib/supabase";
 import { createDepositReceipt } from "../../../../services/depositReceipt";
-import { formatToSheetDate, formatToInputDate, calcDueDate } from "../../../../utils/time";
+import { formatToSheetDate, formatToInputDate, calcDueDate, dueDateForTerm } from "../../../../utils/time";
 import { friendlyDbError, hasLineItemContent } from "../../../../utils/formatters";
 import PrintableInvoice from "../../../pdf/PrintableInvoice";
 import SuccessModal from "../../../modals/SuccessModal";
@@ -348,8 +348,8 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
             if (name === 'Inv Date' || name === 'Payment Term') {
                 const invDate = name === 'Inv Date' ? value : prev['Inv Date'];
                 const paymentTerm = name === 'Payment Term' ? value : prev['Payment Term'];
-                const dueDate = calcDueDate(invDate, paymentTerm);
-                if (dueDate) updated['Due Date'] = dueDate;
+                const dueDate = name === 'Payment Term' ? dueDateForTerm(invDate, paymentTerm) : calcDueDate(invDate, paymentTerm) || null;
+                if (dueDate !== null) updated['Due Date'] = dueDate;
             }
             return updated;
         });
@@ -372,7 +372,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
             setInvoice(prev => {
                 const paymentTerm = company['Payment Term'] || prev['Payment Term'];
                 const invDate = prev['Inv Date'];
-                const dueDate = calcDueDate(invDate, paymentTerm);
+                const dueDate = dueDateForTerm(invDate, paymentTerm);
                 return {
                     ...prev,
                     'Company Name': companyName,
@@ -384,7 +384,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     'Email': company['Email'] || (contact ? contact.Email : prev.Email),
                     'Contact Name': contact ? contact.Name : prev['Contact Name'],
                     'Tin No': company['Tin No'] || company['Patent'] || prev['Tin No'],
-                    ...(dueDate ? { 'Due Date': dueDate } : {}),
+                    ...(dueDate !== null ? { 'Due Date': dueDate } : {}),
                 };
             });
         } else {
@@ -431,7 +431,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
         if (so) {
             setInvoice(prev => {
                 const paymentTerm = so['Payment Term'] || prev['Payment Term'];
-                const dueDate = calcDueDate(prev['Inv Date'], paymentTerm);
+                const dueDate = dueDateForTerm(prev['Inv Date'], paymentTerm);
                 return {
                     ...prev,
                     'SO No': soNo,
@@ -443,7 +443,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     'Currency': so.Currency || prev.Currency,
                     'Payment Term': paymentTerm,
                     'Company Address': companies?.find(c => c['Company Name'] === so['Company Name'])?.['Address (English)'] || prev['Company Address'],
-                    ...(dueDate ? { 'Due Date': dueDate } : {}),
+                    ...(dueDate !== null ? { 'Due Date': dueDate } : {}),
                 };
             });
 

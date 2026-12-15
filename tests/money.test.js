@@ -50,6 +50,30 @@ test('the due date saved on the invoice decides whether it is overdue', () => {
     assert.equal(computeInvoiceAR(invoice({ 'Due Date': '2026-12-14' }), [], today).collectionStatus, 'Overdue');
 });
 
+test('credit that counts from delivery is not overdue before the goods arrive', () => {
+    const time = load('utils/time');
+    const waiting = invoice({ 'Payment Term': 'Credit 14days after delivery', 'Due Date': null, Deposit: 2000 });
+    const before = computeInvoiceAR(waiting, [], new Date(2027, 5, 1));
+    assert.equal(before.collectionStatus, 'Pending');
+    assert.equal(before.dueDate, null);
+    assert.equal(before.outstanding, 8000, 'the money is still owed');
+    assert.equal(time.calcDueDate('2026-12-01', waiting['Payment Term']), '');
+    assert.equal(time.dueDateForTerm('2026-12-01', waiting['Payment Term']), '', 'choosing the term clears the old due date');
+
+    const due = time.dueDateFromDelivery('2026-12-28', waiting['Payment Term']);
+    assert.equal(due, '2027-01-11');
+    const delivered = { ...waiting, 'Due Date': due };
+    assert.equal(computeInvoiceAR(delivered, [], new Date(2027, 0, 11)).collectionStatus, 'Pending');
+    assert.equal(computeInvoiceAR(delivered, [], new Date(2027, 0, 12)).collectionStatus, 'Overdue');
+    for (const term of ['Credit 14days', 'COD', 'Cash on delivery', '', undefined]) assert.equal(time.isDueAfterDelivery(term), false, String(term));
+});
+
+test('a 14-day credit from 1 December is due on 15 December, in any time zone', () => {
+    const { calcDueDate } = load('utils/time');
+    assert.equal(calcDueDate('2026-12-01', 'Credit 14days'), '2026-12-15');
+    assert.equal(calcDueDate('2026-12-20', 'Net 30'), '2027-01-19');
+});
+
 test('"Collected" counts receipts whose date carries a time, and not credit memos', () => {
     const rows = computeCollectionRows([invoice()], [
         receipt({ Amount: 4000 }),

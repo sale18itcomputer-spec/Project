@@ -16,7 +16,7 @@ import {
     AgingBucket,
 } from '@/utils/collection';
 import { formatCurrencySmartly } from '@/utils/formatters';
-import { formatDisplayDate } from '@/utils/time';
+import { formatDisplayDate, isDueAfterDelivery } from '@/utils/time';
 import QuickPaymentModal from '@/components/modals/QuickPaymentModal';
 import ApplyCreditModal from '@/components/modals/ApplyCreditModal';
 import { openCreditMemos, creditsForInvoice, creditStanding, isCreditMemo } from '@/utils/creditMemo';
@@ -186,9 +186,11 @@ const CollectionDashboard: React.FC = () => {
             accessorKey: 'dueDate',
             header: 'Due Date',
             isSortable: true,
-            cell: (v: Date | null) => v
+            cell: (v: Date | null, row: InvoiceAR) => v
                 ? <span className="text-sm">{v.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                : <span className="text-muted-foreground/40 text-xs">COD</span>,
+                : isDueAfterDelivery(row.invoice['Payment Term'])
+                    ? <span className="text-xs text-muted-foreground">After delivery</span>
+                    : <span className="text-muted-foreground/40 text-xs">COD</span>,
         },
         {
             accessorKey: 'invoice',
@@ -253,7 +255,7 @@ const CollectionDashboard: React.FC = () => {
             header: 'Days Past Due',
             isSortable: true,
             cell: (v: number, row: InvoiceAR) => {
-                if (row.outstanding <= 0) return <span className="text-muted-foreground/30 text-xs">—</span>;
+                if (row.outstanding <= 0 || !row.dueDate) return <span className="text-muted-foreground/30 text-xs">—</span>;
                 if (v <= 0) return <span className="text-xs text-muted-foreground">in {Math.abs(v)}d</span>;
                 return <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">{v}d overdue</span>;
             },

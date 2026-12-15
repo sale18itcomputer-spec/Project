@@ -5,7 +5,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Invoice } from "../../../types";
 import { useData } from "../../../contexts/DataContext";
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
-import { formatDisplayDate, calcDueDate } from "../../../utils/time";
+import { formatDisplayDate, calcDueDate, isDueAfterDelivery, toYmd } from "../../../utils/time";
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { useWindowManager } from "../../../contexts/WindowManagerContext";
 import { formatCurrencySmartly } from "../../../utils/formatters";
@@ -490,9 +490,9 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
             isSortable: true,
             cell: (_: any, row: Invoice) => {
                 const ar = computeInvoiceAR(row, receipts);
-                if (!ar.dueDate) return <span className="text-muted-foreground/30 text-xs">COD</span>;
+                if (!ar.dueDate) return isDueAfterDelivery(row['Payment Term']) ? <span className="text-xs text-muted-foreground">After delivery</span> : <span className="text-muted-foreground/30 text-xs">COD</span>;
                 if (ar.outstanding <= 0.005) {
-                    return <span className="text-xs text-muted-foreground">{formatDisplayDate(row['Due Date'] || ar.dueDate.toISOString())}</span>;
+                    return <span className="text-xs text-muted-foreground">{formatDisplayDate(row['Due Date'] || toYmd(ar.dueDate))}</span>;
                 }
                 if (ar.daysPastDue > 0) {
                     return <span className="text-xs font-bold text-rose-600 dark:text-rose-400">{ar.daysPastDue}d overdue</span>;

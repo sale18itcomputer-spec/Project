@@ -9,7 +9,7 @@ import { createRecord, updateRecord, uploadFile } from '../../../services/api';
 import { taxTypeOrFilter, wantTaxType } from '../../../services/inventoryApi';
 import type { BuildComponent } from './invoice/types';
 import { supabase } from '../../../lib/supabase';
-import { formatToSheetDate, formatToInputDate } from '../../../utils/time';
+import { dueDateFromDelivery, formatToSheetDate, formatToInputDate, isDueAfterDelivery } from '../../../utils/time';
 import { friendlyDbError, hasLineItemContent } from '../../../utils/formatters';
 import { FormSection, FormInput, FormSelect, FormTextarea } from '../../common/FormControls';
 import SearchableSelect from '../../common/SearchableSelect';
@@ -327,7 +327,21 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
             // (InvoiceCreator, Draft → issued). Deducting again here would take a second unit
             // from another lot of the same code. Only a DO with no issued invoice behind it
             // moves stock.
-            const linkedInvStatus = invoices?.find(i => i['Inv No'] === doc['Inv No'])?.['Status'];
+            const linkedInvoice = invoices?.find(i => i['Inv No'] === doc['Inv No']);
+            const linkedInvStatus = linkedInvoice?.['Status'];
+            // Credit that counts from delivery starts now: give the invoice its due date.
+            if (doc['Status'] === 'Delivered' && linkedInvoice && !linkedInvoice['Due Date'] && isDueAfterDelivery(linkedInvoice['Payment Term'])) {
+                const deliveredOn = formatToInputDate(doc['Delivery Date'] || doc['DO Date']);
+                const dueDate = dueDateFromDelivery(deliveredOn, linkedInvoice['Payment Term']);
+                try {
+                    if (!dueDate) throw new Error('the delivery date is missing');
+                    await updateRecord('Invoices', linkedInvoice['Inv No'], { 'Due Date': formatToSheetDate(dueDate) });
+                    refetchModule('Invoices');
+                    addToast(`${linkedInvoice['Inv No']} is now due on ${dueDate}`, 'success');
+                } catch (err: any) {
+                    addToast(`Delivered, but the due date of ${linkedInvoice['Inv No']} was not set: ${err.message}`, 'error');
+                }
+            }
             if (doc['Status'] === 'Delivered' && !wasAlreadyDelivered && !invoiceAlreadyMovedStock(linkedInvStatus)) {
                 // For each line item, find the matching in-stock inventory lot
                 // (oldest first / FIFO), deduct its qty, and collect its cost for

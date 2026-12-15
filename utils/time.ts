@@ -277,6 +277,35 @@ export function parseCreditDays(paymentTerm?: string): number {
     return match ? parseInt(match[1], 10) : 0;
 }
 
+/** yyyy-mm-dd of a date as seen here. toISOString() would give the day before in Cambodia. */
+export const toYmd = (d: Date): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Terms that count from delivery, e.g. "Credit 14days after delivery". The invoice has no due
+ * date, and is not overdue, until the goods are delivered ("Cash on delivery" is not a credit).
+ */
+export const isDueAfterDelivery = (paymentTerm?: string | null): boolean =>
+    parseCreditDays(paymentTerm ?? '') > 0 && /\b(after|from|upon|on)\s+delivery\b/i.test(paymentTerm ?? '');
+
+/**
+ * Due Date to put on a form when its Payment Term changes: the calculated date, '' to clear it
+ * when the term counts from delivery, or null to leave it as it is.
+ */
+export const dueDateForTerm = (invDate?: string, paymentTerm?: string): string | null =>
+    isDueAfterDelivery(paymentTerm) ? '' : calcDueDate(invDate, paymentTerm) || null;
+
+/** Due date once the goods are delivered (yyyy-mm-dd). */
+export const dueDateFromDelivery = (deliveredOn: string, paymentTerm?: string): string =>
+    addDays(deliveredOn, parseCreditDays(paymentTerm));
+
+function addDays(date: string, days: number): string {
+    const d = new Date(date + 'T00:00:00');
+    if (isNaN(d.getTime())) return '';
+    d.setDate(d.getDate() + days);
+    return toYmd(d);
+}
+
 /**
  * Calculates an invoice's "Due Date" (YYYY-MM-DD) from its invoice date and
  * a free-text payment term (e.g. "Net 30", "Credit 14days"). Returns '' if
@@ -285,11 +314,8 @@ export function parseCreditDays(paymentTerm?: string): number {
  */
 export function calcDueDate(invDate?: string, paymentTerm?: string): string {
     const days = parseCreditDays(paymentTerm);
-    if (!invDate || days <= 0) return '';
-    const d = new Date(invDate + 'T00:00:00');
-    if (isNaN(d.getTime())) return '';
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
+    if (!invDate || days <= 0 || isDueAfterDelivery(paymentTerm)) return '';
+    return addDays(invDate, days);
 }
 
 /** How long a new quotation stays valid unless changed. */
@@ -298,6 +324,5 @@ export const QUOTE_VALIDITY_DAYS = 7;
 /** Default "Validity Date" (yyyy-mm-dd) for a quotation dated `quoteDate` (yyyy-mm-dd, or today). */
 export const defaultQuoteValidity = (quoteDate?: string): string => {
     const [y, m, d] = /^\d{4}-\d{2}-\d{2}$/.test(quoteDate || '') ? quoteDate!.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()];
-    const end = new Date(y, m - 1, d + QUOTE_VALIDITY_DAYS);
-    return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+    return toYmd(new Date(y, m - 1, d + QUOTE_VALIDITY_DAYS));
 };

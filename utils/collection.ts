@@ -11,7 +11,7 @@
  * are allowed (for future reversal receipts).
  */
 import { Invoice, Receipt } from '../types';
-import { parseDate } from './time';
+import { isDueAfterDelivery, parseDate } from './time';
 import { isCreditApplication } from './creditMemo';
 
 export type CollectionStatus = 'Paid' | 'Partial' | 'Pending' | 'Overdue' | 'Cancelled' | 'Converted';
@@ -51,7 +51,7 @@ export function parseCreditDays(term?: string): number {
  * so the due-date calculation works regardless of how the date was saved.
  */
 export function calcDueDate(invDate: string | undefined, paymentTerm: string | undefined): Date | null {
-    if (!invDate) return null;
+    if (!invDate || isDueAfterDelivery(paymentTerm)) return null; // not due before delivery
     const parsed = parseDate(invDate);
     if (!parsed) return null;
     const days = parseCreditDays(paymentTerm);

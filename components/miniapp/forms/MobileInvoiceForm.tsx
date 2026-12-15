@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { createRecord, updateRecord, generateInvNo } from '@/services/api';
 import { findStockShortfalls, stockShortfallMessage } from '@/services/inventoryApi';
-import { formatToSheetDate, formatToInputDate, calcDueDate } from '@/utils/time';
+import { formatToSheetDate, formatToInputDate, calcDueDate, dueDateForTerm } from '@/utils/time';
 import {
     MobileFormHeader, MobileFormSection, MobileField,
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
@@ -51,8 +51,8 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
             if (k === 'Inv Date' || k === 'Payment Term') {
                 const invDate = k === 'Inv Date' ? v : p['Inv Date'];
                 const paymentTerm = k === 'Payment Term' ? v : p['Payment Term'];
-                const dueDate = calcDueDate(invDate, paymentTerm);
-                if (dueDate) updated['Due Date'] = dueDate;
+                const dueDate = k === 'Payment Term' ? dueDateForTerm(invDate, paymentTerm) : calcDueDate(invDate, paymentTerm) || null;
+                if (dueDate !== null) updated['Due Date'] = dueDate;
             }
             return updated;
         });
@@ -144,7 +144,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
         const ct = contacts?.find(c => c['Company Name'] === name);
         setDoc(p => {
             const paymentTerm = co?.['Payment Term'] || p['Payment Term'] || '';
-            const dueDate = calcDueDate(p['Inv Date'], paymentTerm);
+            const dueDate = dueDateForTerm(p['Inv Date'], paymentTerm);
             return {
                 ...p,
                 'Company Name': name,
@@ -154,7 +154,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
                 'Company Address': co?.['Address (English)'] || p['Company Address'] || '',
                 'Tin No': co?.['Tin No'] || co?.['Patent'] || p['Tin No'] || '',
                 'Payment Term': paymentTerm,
-                ...(dueDate ? { 'Due Date': dueDate } : {}),
+                ...(dueDate !== null ? { 'Due Date': dueDate } : {}),
             };
         });
     }, [companies, contacts]);
@@ -165,7 +165,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
         const co = companies?.find(c => c['Company Name'] === so['Company Name']);
         setDoc(p => {
             const paymentTerm = so['Payment Term'] || p['Payment Term'];
-            const dueDate = calcDueDate(p['Inv Date'], paymentTerm);
+            const dueDate = dueDateForTerm(p['Inv Date'], paymentTerm);
             return {
                 ...p,
                 'SO No': soNo,
@@ -177,7 +177,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
                 'Currency': so.Currency || 'USD',
                 'Payment Term': paymentTerm,
                 'Company Address': co?.['Address (English)'] || p['Company Address'],
-                ...(dueDate ? { 'Due Date': dueDate } : {}),
+                ...(dueDate !== null ? { 'Due Date': dueDate } : {}),
             };
         });
         try {

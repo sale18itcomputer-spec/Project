@@ -3,6 +3,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { defaultQuoteValidity } from '@/utils/time';
 import {
   getSession,
   createSession,
@@ -201,8 +202,7 @@ async function handleStatus(chatId: number) {
 async function handleNewQuote(chatId: number, username: string) {
   await clearSession(chatId);
   const today = new Date().toISOString().split('T')[0];
-  const vDate = new Date(); vDate.setDate(vDate.getDate() + 30);
-  const validity = vDate.toISOString().split('T')[0];
+  const validity = defaultQuoteValidity(today);
 
   await createSession(chatId, {
     state: 'AWAITING_TAX_TYPE',

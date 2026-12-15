@@ -4,6 +4,7 @@
  */
 import { Invoice, Receipt, Company } from '../types';
 import { computeInvoiceAR } from './collection';
+import { toYmd } from './time';
 import { generatePDF } from '../lib/pdfClient';
 import { isServiceInvoice } from './serviceInvoice';
 
@@ -49,7 +50,7 @@ export async function generateCustomerStatement(args: GenerateStatementArgs): Pr
             return {
                 invNo: inv['Inv No'],
                 invDate: toInputDate(inv['Inv Date']),
-                dueDate: ar.dueDate ? ar.dueDate.toISOString().slice(0, 10) : undefined,
+                dueDate: ar.dueDate ? toYmd(ar.dueDate) : undefined,
                 invoiced: ar.invoiced - ar.deposit,
                 paid: ar.paid,
                 outstanding: ar.outstanding,
