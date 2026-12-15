@@ -4,7 +4,7 @@ import React, { useMemo, useState, memo, useCallback } from 'react';
 import { useB2BData } from "../../../hooks/useB2BData";
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { useAuth } from "../../../contexts/AuthContext";
-import { parseDate } from "../../../utils/time";
+import { formatDay, formatDayShort, parseDate } from "../../../utils/time";
 import { isPipelineClosed } from "../../../utils/dashboardMetrics";
 import { PendingWorkItem as BasePendingWorkItem } from "../../../types";
 import {
@@ -57,7 +57,7 @@ const PendingItem = memo(({ item, onClick }: { item: PendingWorkItem; onClick: (
     const isOverdue  = item.daysUntil < 0;
     const isToday    = item.daysUntil === 0;
 
-    const dueDateStr = item.dueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const dueDateStr = formatDayShort(item.dueDate);
 
     return (
         <button
@@ -304,7 +304,7 @@ const PendingWorks: React.FC = () => {
             ['Title', 'Company', 'Type', 'Status', 'Due Date', 'Priority', 'Days Until'],
             ...filteredItems.map(i => [
                 i.title, i.subtitle, TYPE_LABELS[i.iconType], i.status,
-                i.dueDate.toLocaleDateString(), i.priority, String(i.daysUntil),
+                formatDay(i.dueDate), i.priority, String(i.daysUntil),
             ]),
         ];
         const csv = rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n');

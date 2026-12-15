@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDay } from '@/utils/time';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useData } from '../../../contexts/DataContext';
 import { exportWeeklyReport } from '../../../utils/exportWeeklyReport';
@@ -41,8 +42,7 @@ function getWeekEnd(ws: Date): Date {
 }
 function getMonthStart(d: Date): Date { return new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0); }
 function getMonthEnd(d: Date): Date { return new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999); }
-function fmtDate(d: Date): string { return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }); }
-function fmtShort(d: Date): string { return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); }
+const fmtShort = formatDay;
 function fmtShortFromRaw(raw: string | undefined): string {
     if (!raw) return '';
     const d = new Date(raw);
@@ -553,7 +553,7 @@ const WeeklyReportDashboard: React.FC = () => {
     const rangeStart = useMemo(() => mode === 'month' ? getMonthStart(weekStart) : weekStart, [mode, weekStart]);
     const rangeEnd = useMemo(() => mode === 'month' ? getMonthEnd(weekStart) : weekEnd, [mode, weekStart, weekEnd]);
 
-    const periodLabel = mode === 'month' ? fmtMonthYear(weekStart) : `${fmtDate(weekStart)} – ${fmtDate(weekEnd)}`;
+    const periodLabel = mode === 'month' ? fmtMonthYear(weekStart) : `${fmtShort(weekStart)} – ${fmtShort(weekEnd)}`;
 
     const soInRange  = useMemo(() => [...(saleOrders ?? [])].filter(r => inRange(r['SO Date'], rangeStart, rangeEnd)).sort((a, b) => new Date(a['SO Date'] || 0).getTime() - new Date(b['SO Date'] || 0).getTime()), [saleOrders, rangeStart, rangeEnd]);
     const quotInRange = useMemo(() => {

@@ -22,24 +22,24 @@ export const formatRelativeTime = (date: Date): string => {
   if (diffDays === 1) return 'yesterday';
   if (diffDays < 7) return `${diffDays}d ago`;
   
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return formatDayShort(date);
 };
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_IN_CAMBODIA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Phnom_Penh', year: 'numeric', month: '2-digit', day: '2-digit' });
+
 /**
- * Formats a Date object into "M/D/YYYY" format, correctly representing the date in UTC+7.
- * @param date The date to format.
- * @returns The formatted date string, e.g., "9/3/2025".
+ * The one way a date is shown on screen: "18 Aug 2026". Never 8/11/2026, which half of the
+ * readers take for 8 November. Month names are written out here because browsers disagree
+ * ("Sep" or "Sept").
  */
-export const formatDateAsMDY = (date: Date): string => {
-    // Use toLocaleDateString with a UTC+7 timezone to format correctly.
-    // 'Asia/Bangkok' is in the Indochina Time Zone (UTC+7).
-    return date.toLocaleDateString('en-US', {
-        timeZone: 'Asia/Bangkok',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-    });
+export const formatDay = (date: Date): string => {
+    const [y, m, d] = DAY_IN_CAMBODIA.format(date).split('-').map(Number);
+    return `${d} ${MONTHS[m - 1]} ${y}`;
 };
+
+/** "18 Aug", where the year is obvious. */
+export const formatDayShort = (date: Date): string => formatDay(date).replace(/ \d+$/, '');
 
 
 /**
@@ -173,7 +173,7 @@ export const parseDateTime = (dateStr?: string, timeStr?: string): Date | null =
 
 
 /**
- * Parses a date string and formats it as "M/D/YYYY".
+ * Parses a date string and formats it as "18 Aug 2026".
  * If parsing fails, it returns null, allowing the caller to handle fallback UI.
  * @param dateStr The date string to format.
  * @returns The formatted date string or null.
@@ -181,7 +181,7 @@ export const parseDateTime = (dateStr?: string, timeStr?: string): Date | null =
 export const formatDisplayDate = (dateStr?: string): string | null => {
     if (!dateStr) return null;
     const date = parseDate(dateStr);
-    return date ? formatDateAsMDY(date) : null;
+    return date ? formatDay(date) : null;
 };
 
 /**

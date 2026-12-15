@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDisplayDate } from '@/utils/time';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Bill, BillLine, BillVendor, ChartOfAccount, PurchaseOrder } from '../../../types';
 import {
@@ -817,8 +818,8 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
                                                 <span className="ml-1.5 text-xs text-muted-foreground">({bill.po_reference})</span>
                                             )}
                                         </td>
-                                        <td className="px-3 py-2.5 text-xs text-muted-foreground tabular-nums">{bill.bill_date}</td>
-                                        <td className="px-3 py-2.5 text-xs text-muted-foreground tabular-nums">{bill.due_date || '—'}</td>
+                                        <td className="px-3 py-2.5 text-xs text-muted-foreground tabular-nums">{formatDisplayDate(bill.bill_date)}</td>
+                                        <td className="px-3 py-2.5 text-xs text-muted-foreground tabular-nums">{formatDisplayDate(bill.due_date) || '—'}</td>
                                         <td className="px-3 py-2.5 text-sm font-semibold text-foreground tabular-nums text-right">${fmt(bill.total_amount)}</td>
                                         <td className="px-3 py-2.5 text-center">
                                             <span className={`px-2 py-0.5 rounded text-[11px] font-medium capitalize ${STATUS_BADGE[bill.status]}`}>
@@ -856,7 +857,7 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
                                                     </>
                                                 )}
                                                 {bill.status === 'paid' && (
-                                                    <span className="text-xs text-muted-foreground italic">{bill.payment_date}</span>
+                                                    <span className="text-xs text-muted-foreground italic">{formatDisplayDate(bill.payment_date)}</span>
                                                 )}
                                             </div>
                                         </td>

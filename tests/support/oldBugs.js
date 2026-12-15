@@ -62,6 +62,8 @@ exports.oldBugs = [
       now: 'if (existing && existing.length > 0) return null;', before: '' },
     { name: 'new quotation expires the same day', file: 'utils/time.ts',
       now: 'QUOTE_VALIDITY_DAYS = 7', before: 'QUOTE_VALIDITY_DAYS = 0' },
+    { name: 'dates shown as 8/11/2026', file: 'utils/time.ts',
+      now: 'return `${d} ${MONTHS[m - 1]} ${y}`;', before: 'return `${m}/${d}/${y}`;' },
     { name: 'Commercial Invoice becomes NON-VAT', file: 'lib/docTaxType.ts',
       now: "isCommercialDoc(t) ? COMMERCIAL : isVatDoc(t)", before: 'isVatDoc(t)' },
     { name: 'deposit link dropped before the screen', file: 'schemas.ts',

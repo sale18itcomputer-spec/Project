@@ -1,4 +1,5 @@
 'use client';
+import { formatDisplayDate } from '@/utils/time';
 import { Suspense, useEffect, useMemo } from 'react';
 import { useData } from '@/contexts/MiniAppDataContext';
 import MiniAppShell from '@/components/miniapp/MiniAppShell';
@@ -25,7 +26,7 @@ function Content() {
         (saleOrders ?? []).map(so => ({
             ...so,
             _amount: formatCurrencySmartly(so['Total Amount'], so.Currency),
-            _date: so['SO Date'] ? new Date(so['SO Date']).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '',
+            _date: formatDisplayDate(so['SO Date']) ?? '',
         })),
         [saleOrders]
     );

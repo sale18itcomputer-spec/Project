@@ -1,4 +1,5 @@
 'use client';
+import { formatDisplayDate } from '@/utils/time';
 import { Suspense, useEffect, useMemo } from 'react';
 import { useData } from '@/contexts/MiniAppDataContext';
 import MiniAppShell from '@/components/miniapp/MiniAppShell';
@@ -23,7 +24,7 @@ function Content() {
     const formattedData = useMemo(() =>
         (deliveryOrders ?? []).map(d => ({
             ...d,
-            _date: d['DO Date'] ? new Date(d['DO Date']).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '',
+            _date: formatDisplayDate(d['DO Date']) ?? '',
             _refs: [d['Inv No'], d['SO No']].filter(Boolean).join(' · '),
         })),
         [deliveryOrders]

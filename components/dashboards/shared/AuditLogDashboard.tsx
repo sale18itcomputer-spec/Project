@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDay } from '@/utils/time';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Search, ChevronDown, ChevronRight, RefreshCw, ShieldAlert } from 'lucide-react';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -19,7 +20,7 @@ const fmtTime = (iso: string) => {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return iso;
     const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    return `${formatDay(d)}, ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
 
 const fmtVal = (v: any) => {

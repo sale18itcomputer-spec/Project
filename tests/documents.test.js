@@ -60,6 +60,28 @@ test('a new quotation is valid for 7 days, across month and year ends', () => {
     assert.equal(defaultQuoteValidity('2028-02-25'), '2028-03-03');
 });
 
+test('every date on screen looks like 18 Aug 2026', () => {
+    const { formatDay, formatDisplayDate, formatDayShort } = startApp().load('utils/time');
+    for (const saved of ['2026-08-18', '2026-08-18T00:00:00+00:00', '8/18/2026']) assert.equal(formatDisplayDate(saved), '18 Aug 2026', saved);
+    assert.equal(formatDay(new Date('2026-09-01T00:00:00+07:00')), '1 Sep 2026');
+    assert.equal(formatDayShort(new Date('2026-12-31T20:00:00Z')), '1 Jan', 'by the calendar in Cambodia');
+    assert.equal(formatDisplayDate(''), null);
+
+    // Screens must use these helpers: a hand-written day format is how the styles drifted apart.
+    const screens = [];
+    const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).forEach(f => {
+        const full = path.join(dir, f.name);
+        if (f.isDirectory()) return f.name === 'pdf' ? undefined : walk(full); // printed documents have their own layout
+        if (f.name.endsWith('.tsx')) screens.push(full);
+    });
+    walk(path.join(ROOT, 'components')); walk(path.join(ROOT, 'app'));
+    assert.ok(screens.length > 100);
+    const own = screens.filter(f => [...fs.readFileSync(f, 'utf8').matchAll(/toLocaleDateString\(([^)]*)\)/g)]
+        .some(([, args]) => !args.includes('en-CA') && !args.includes('options') && !args.includes('weekday') && (args === '' || /day:/.test(args))));
+    const byHand = screens.filter(f => /getFullYear\(\)\}-\$\{p\(/.test(fs.readFileSync(f, 'utf8')));
+    assert.deepEqual([...own, ...byHand].map(f => path.relative(ROOT, f)), []);
+});
+
 test('a Commercial Invoice never turns into a NON-VAT one', () => {
     const { carryTaxType } = startApp().load('lib/docTaxType');
     assert.deepEqual(['VAT', 'Yes', 'Commercial Invoice', 'NON-VAT', undefined].map(carryTaxType), ['VAT', 'VAT', 'Commercial Invoice', 'NON-VAT', 'NON-VAT']);

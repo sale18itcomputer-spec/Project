@@ -7,7 +7,7 @@ import { deleteRecord } from "../../../services/api";
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { ExternalLink, Table, CalendarDays, Clock, Users, Pencil, Trash2, Plus } from 'lucide-react';
-import { parseDate, formatDateAsMDY } from "../../../utils/time";
+import { parseDate, formatDay } from "../../../utils/time";
 import ViewToggle from "../../common/ViewToggle";
 import AgendaView, { AgendaItem } from "../views/AgendaView";
 import { DataTableColumnToggle } from "../../common/DataTableColumnToggle";
@@ -195,7 +195,7 @@ const MeetingDashboard: React.FC<MeetingDashboardProps> = ({ initialFilter }) =>
       isSortable: true,
       cell: (value: string) => {
         const date = parseDate(value);
-        return date ? formatDateAsMDY(date) : <span className="text-muted-foreground/50 italic">N/A</span>;
+        return date ? formatDay(date) : <span className="text-muted-foreground/50 italic">N/A</span>;
       }
     },
     { accessorKey: 'Participants', header: 'Participants', isSortable: false, cell: (value: string) => <span className="text-foreground truncate block max-w-xs">{value}</span> },

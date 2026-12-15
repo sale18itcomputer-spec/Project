@@ -8,7 +8,7 @@ import { PROSPECT_STATUSES, surveyProspects } from "../../../utils/siteSurvey";
 import VisitsView from "./site-survey/VisitsView";
 import StatusSelect from "./site-survey/StatusSelect";
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
-import { parseDate } from "../../../utils/time";
+import { formatDay, parseDate } from "../../../utils/time";
 import { Table, CalendarDays, MapPin, Clock, Pencil, Trash2, Plus, Map as MapIcon, Columns2, Building2 } from 'lucide-react';
 import ViewToggle from "../../common/ViewToggle";
 import AgendaView, { AgendaItem } from "../views/AgendaView";
@@ -70,7 +70,7 @@ const isoDay = (value: string) => {
 
 const showDay = (value: string) => {
   const d = parseDate(value);
-  return d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
+  return d ? formatDay(d) : 'N/A';
 };
 
 const SiteSurveyDashboard: React.FC<SiteSurveyDashboardProps> = ({ initialFilter }) => {

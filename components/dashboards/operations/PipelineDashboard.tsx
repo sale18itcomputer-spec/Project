@@ -12,7 +12,7 @@ import { useToast } from "../../../contexts/ToastContext";
 import { DataTableColumnToggle } from "../../common/DataTableColumnToggle";
 import Spinner from "../../common/Spinner";
 import EmptyState from "../../common/EmptyState";
-import { formatDateAsMDY, calculateDueDate, formatDisplayDate } from "../../../utils/time";
+import { formatDay, calculateDueDate, formatDisplayDate } from "../../../utils/time";
 import { formatCurrencySmartly } from "../../../utils/formatters";
 import { useWindowManager } from "../../../contexts/WindowManagerContext";
 import PipelineWindowContent from "../../windows/content/PipelineWindowContent";
@@ -88,7 +88,7 @@ const DueDate: React.FC<{ dueDate?: Date | null }> = ({ dueDate }) => {
   return (
     <div>
       <div className={`font-medium ${color}`}>{text}</div>
-      <div className="text-xs text-muted-foreground/60">{formatDateAsMDY(dueDate)}</div>
+      <div className="text-xs text-muted-foreground/60">{formatDay(dueDate)}</div>
     </div>
   );
 };

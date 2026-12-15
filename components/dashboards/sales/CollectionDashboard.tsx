@@ -16,7 +16,7 @@ import {
     AgingBucket,
 } from '@/utils/collection';
 import { formatCurrencySmartly } from '@/utils/formatters';
-import { formatDisplayDate, isDueAfterDelivery } from '@/utils/time';
+import { formatDay, formatDisplayDate, isDueAfterDelivery } from '@/utils/time';
 import QuickPaymentModal from '@/components/modals/QuickPaymentModal';
 import ApplyCreditModal from '@/components/modals/ApplyCreditModal';
 import { openCreditMemos, creditsForInvoice, creditStanding, isCreditMemo } from '@/utils/creditMemo';
@@ -28,6 +28,8 @@ import StatusFilterBar from '@/components/common/StatusFilterBar';
 import IconButton from '@/components/ui/icon-button';
 import { Button } from '@/components/ui/button';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+
+type CollectionRow = InvoiceAR & { invNo?: string; company?: string; invDate?: string; paymentTerm?: string };
 
 const COLLECTION_STATUSES: CollectionStatus[] = ['Pending', 'Partial', 'Overdue', 'Paid'];
 const AGING_BUCKETS: AgingBucket[] = ['Current', '1-30', '31-60', '61-90', '90+'];
@@ -92,8 +94,16 @@ const CollectionDashboard: React.FC = () => {
     const [creditTarget, setCreditTarget] = useState<InvoiceAR | null>(null);
 
     // ── Derive AR rows ────────────────────────────────────────────────────────
-    const allRows = useMemo<InvoiceAR[]>(
-        () => computeCollectionRows(invoices, receipts),
+    // The invoice's own fields are repeated on the row so the table can sort and export them; it
+    // cannot look inside `invoice`.
+    const allRows = useMemo<CollectionRow[]>(
+        () => computeCollectionRows(invoices, receipts).map(row => ({
+            ...row,
+            invNo: row.invoice['Inv No'],
+            company: row.invoice['Company Name'],
+            invDate: row.invoice['Inv Date'],
+            paymentTerm: row.invoice['Payment Term'],
+        })),
         [invoices, receipts],
     );
 
@@ -144,9 +154,9 @@ const CollectionDashboard: React.FC = () => {
     }, [allRows, statusFilter, bucketFilter, debouncedSearch]);
 
     // ── Table columns ─────────────────────────────────────────────────────────
-    const columns = useMemo<ColumnDef<InvoiceAR>[]>(() => [
+    const columns = useMemo<ColumnDef<CollectionRow>[]>(() => [
         {
-            accessorKey: 'invoice',
+            accessorKey: 'invNo',
             header: 'Inv No',
             isSortable: true,
             cell: (_: any, row: InvoiceAR) => (
@@ -162,7 +172,7 @@ const CollectionDashboard: React.FC = () => {
             ),
         },
         {
-            accessorKey: 'invoice',
+            accessorKey: 'company',
             header: 'Company',
             isSortable: true,
             cell: (_: any, row: InvoiceAR) => (
@@ -175,7 +185,7 @@ const CollectionDashboard: React.FC = () => {
             ),
         },
         {
-            accessorKey: 'invoice',
+            accessorKey: 'invDate',
             header: 'Inv Date',
             isSortable: true,
             cell: (_: any, row: InvoiceAR) => (
@@ -187,13 +197,13 @@ const CollectionDashboard: React.FC = () => {
             header: 'Due Date',
             isSortable: true,
             cell: (v: Date | null, row: InvoiceAR) => v
-                ? <span className="text-sm">{v.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                ? <span className="text-sm">{formatDay(v)}</span>
                 : isDueAfterDelivery(row.invoice['Payment Term'])
                     ? <span className="text-xs text-muted-foreground">After delivery</span>
                     : <span className="text-muted-foreground/40 text-xs">COD</span>,
         },
         {
-            accessorKey: 'invoice',
+            accessorKey: 'paymentTerm',
             header: 'Payment Term',
             cell: (_: any, row: InvoiceAR) => (
                 <span className="text-xs text-muted-foreground">{row.invoice['Payment Term'] || '—'}</span>
@@ -398,13 +408,13 @@ const CollectionDashboard: React.FC = () => {
                 {loading && allRows.length === 0 ? (
                     <Spinner />
                 ) : (
-                    <DataTable<InvoiceAR>
+                    <DataTable<CollectionRow>
                         tableId="collection-table"
                         data={filteredRows}
                         columns={columns}
                         loading={false}
                         initialSort={{ key: 'created_at', direction: 'descending' }}
-                        mobilePrimaryColumns={['invoice', 'outstanding', 'collectionStatus']}
+                        mobilePrimaryColumns={['invNo', 'outstanding', 'collectionStatus']}
                         cellWrapStyle="nowrap"
                         emptyState={{
                             title: 'No invoices match these filters',

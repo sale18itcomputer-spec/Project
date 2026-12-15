@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDisplayDate } from '@/utils/time';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { ChartOfAccount } from '../../../types';
 import { fetchAccountLedger, setLineReconciled, LedgerLine } from '../../../services/accountingExtrasApi';
@@ -129,7 +130,7 @@ const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = ({ accou
                                     <input type="checkbox" checked={l.reconciled} disabled={busy[l.line_id]} onChange={() => toggle(l)}
                                         className="w-4 h-4 accent-brand-600 cursor-pointer disabled:opacity-40" />
                                 </td>
-                                <td className="px-3 py-2 text-muted-foreground tabular-nums whitespace-nowrap">{l.entry_date}</td>
+                                <td className="px-3 py-2 text-muted-foreground tabular-nums whitespace-nowrap">{formatDisplayDate(l.entry_date)}</td>
                                 <td className="px-3 py-2 font-mono text-xs font-semibold text-foreground whitespace-nowrap">{l.entry_number}</td>
                                 <td className="px-3 py-2 text-muted-foreground truncate max-w-xs">{l.description}{l.reference ? ` · ${l.reference}` : ''}</td>
                                 <td className="px-3 py-2 text-right tabular-nums text-green-600 dark:text-green-400">{l.debit ? fmt(l.debit) : '—'}</td>

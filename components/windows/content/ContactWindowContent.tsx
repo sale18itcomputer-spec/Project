@@ -11,7 +11,7 @@ import { useData } from '@/contexts/DataContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
 import { useNavigation } from '@/contexts/NavigationContext';
-import { formatToSheetDate, formatToInputDate, parseDate, formatDateAsMDY, formatDisplayDate } from '@/utils/time';
+import { formatToSheetDate, formatToInputDate, parseDate, formatDay, formatDisplayDate } from '@/utils/time';
 import { Check, Trash2, Loader2, Calendar, MessageSquare } from 'lucide-react';
 import ConfirmationModal from '@/components/modals/ConfirmationModal';
 import EmptyState from '@/components/common/EmptyState';
@@ -266,7 +266,7 @@ const ContactWindowContent: React.FC<ContactWindowContentProps> = ({ windowId, c
                                                 </div>
                                                 <div className="bg-muted p-4 rounded-lg border border-border">
                                                     <p className="font-semibold text-foreground">{activity.summary}</p>
-                                                    <p className="text-sm text-muted-foreground mb-2">{formatDateAsMDY(activity.date)} by {activity.responsible}</p>
+                                                    <p className="text-sm text-muted-foreground mb-2">{formatDay(activity.date)} by {activity.responsible}</p>
                                                     {activity.details && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{activity.details}</p>}
                                                 </div>
                                             </div>

@@ -1,4 +1,5 @@
 'use client';
+import { formatDisplayDate } from '@/utils/time';
 import { Suspense, useEffect, useMemo } from 'react';
 import { useData } from '@/contexts/MiniAppDataContext';
 import MiniAppShell from '@/components/miniapp/MiniAppShell';
@@ -25,7 +26,7 @@ function Content() {
         (receipts ?? []).map(r => ({
             ...r,
             _amount: formatCurrencySmartly(String(r.Amount ?? ''), r.Currency),
-            _date: r['RV Date'] ? new Date(r['RV Date']).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '',
+            _date: formatDisplayDate(r['RV Date']) ?? '',
             _method: r['Payment Method'] || '',
         })),
         [receipts]

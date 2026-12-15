@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDay } from '@/utils/time';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     PackageCheck, RefreshCw, MapPin, Calendar,
@@ -48,7 +49,7 @@ const BRAND_COLORS: Record<string, string> = {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const fmtDate = (d: string | null | undefined) =>
-    d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+    d ? formatDay(new Date(d)) : '—';
 
 function StatusBadge({ status, map }: { status: string; map: Record<string, string> }) {
     const cls = map[status] ?? 'bg-muted text-muted-foreground border border-border';

@@ -8,7 +8,7 @@ import { FormSection, FormInput, FormTextarea, FormSearchSelect, FormDisplay } f
 import { useAuth } from "../../contexts/AuthContext";
 import { useData } from "../../contexts/DataContext";
 import { useNavigation } from "../../contexts/NavigationContext";
-import { formatToSheetDate, formatToInputDate, parseDate, formatDateAsMDY, formatDisplayDate } from "../../utils/time";
+import { formatToSheetDate, formatToInputDate, parseDate, formatDay, formatDisplayDate } from "../../utils/time";
 import { Check, Trash2, Calendar, MessageSquare } from 'lucide-react';
 import { Button } from "../ui/button";
 import ConfirmationModal from "./ConfirmationModal";
@@ -305,7 +305,7 @@ const NewContactModal: React.FC<NewContactModalProps> = ({ isOpen, onClose, exis
                             </div>
                             <div className="bg-card p-6 rounded-xl border border-border shadow-sm">
                                 <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground/60 mb-6">{`Activities (${relatedActivities.length})`}</h3>
-                                <div className="flow-root">{relatedActivities.length > 0 ? (<div className="space-y-4 relative pl-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">{relatedActivities.map((activity, index) => (<div key={`${activity.type}-${activity.isoDate}-${index}`} className="relative"><div className="absolute -left-[29px] top-0.5 w-8 h-8 rounded-full bg-card flex items-center justify-center ring-4 ring-card">{activity.type === 'meeting' ? <Calendar className="w-5 h-5 text-sky-500" /> : <MessageSquare className="w-5 h-5 text-violet-500" />}</div><div className="bg-muted p-4 rounded-lg border border-border"><p className="font-semibold text-foreground">{activity.summary}</p><p className="text-sm text-muted-foreground mb-2">{formatDateAsMDY(activity.date)} by {activity.responsible}</p>{activity.details && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{activity.details}</p>}</div></div>))}</div>) : <EmptyState />}</div>
+                                <div className="flow-root">{relatedActivities.length > 0 ? (<div className="space-y-4 relative pl-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">{relatedActivities.map((activity, index) => (<div key={`${activity.type}-${activity.isoDate}-${index}`} className="relative"><div className="absolute -left-[29px] top-0.5 w-8 h-8 rounded-full bg-card flex items-center justify-center ring-4 ring-card">{activity.type === 'meeting' ? <Calendar className="w-5 h-5 text-sky-500" /> : <MessageSquare className="w-5 h-5 text-violet-500" />}</div><div className="bg-muted p-4 rounded-lg border border-border"><p className="font-semibold text-foreground">{activity.summary}</p><p className="text-sm text-muted-foreground mb-2">{formatDay(activity.date)} by {activity.responsible}</p>{activity.details && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{activity.details}</p>}</div></div>))}</div>) : <EmptyState />}</div>
                             </div>
                             <div className="bg-card p-6 rounded-xl border border-border shadow-sm">
                                 <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground/60 mb-6">{`Quotations (${relatedQuotations.length})`}</h3>

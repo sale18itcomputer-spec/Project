@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Quotation } from "../../../types";
 import { useB2BData } from "../../../hooks/useB2BData";
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
-import { parseDate, formatDateAsMDY, formatDisplayDate } from "../../../utils/time";
+import { parseDate, formatDay, formatDisplayDate } from "../../../utils/time";
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { formatCurrencySmartly } from "../../../utils/formatters";
 import { ShoppingCart, Table, Columns, Info, Pencil, Plus, FileText, Trash2, Copy, Loader2, Send } from 'lucide-react';
@@ -266,7 +266,7 @@ const QuotationDashboard: React.FC<QuotationDashboardProps> = ({ initialPayload 
       isSortable: true,
       cell: (value: string) => {
         const date = parseDate(value);
-        return date ? formatDateAsMDY(date) : <span className="text-muted-foreground italic">N/A</span>;
+        return date ? formatDay(date) : <span className="text-muted-foreground italic">N/A</span>;
       }
     },
     {

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, ComponentProps } from 'react';
 import { useFilter, FilterState } from "../../../contexts/FilterContext";
 import { Filter, Calendar, Tag, User, Building, ChevronLeft, ChevronRight, X, SlidersHorizontal } from 'lucide-react';
-import { parseDate } from "../../../utils/time";
+import { formatDayShort, parseDate } from "../../../utils/time";
 import MultiSelectFilter from "../../common/MultiSelectFilter";
 
 interface DashboardFilterBarProps {
@@ -221,7 +221,7 @@ const DashboardFilterBar: React.FC<DashboardFilterBarProps> = ({ statuses, assig
         const formatDateForDisplay = (dateString?: string) => {
             if (!dateString) return '';
             const date = parseDate(dateString);
-            return date ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+            return date ? formatDayShort(date) : '';
         };
 
         let label = 'Date Range';

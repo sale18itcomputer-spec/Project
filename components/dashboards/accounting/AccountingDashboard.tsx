@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDisplayDate } from '@/utils/time';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { ChartOfAccount, JournalEntry, JournalEntryLine, BalanceSheetLine } from '../../../types';
 import {
@@ -221,7 +222,7 @@ const PLSection: React.FC<{
                                                     const isNeg = contribution < 0;
                                                     return (
                                                         <tr key={i} className="border-b border-border/10 hover:bg-muted/20">
-                                                            <td className="px-14 py-1.5 text-muted-foreground tabular-nums whitespace-nowrap">{d.entry_date}</td>
+                                                            <td className="px-14 py-1.5 text-muted-foreground tabular-nums whitespace-nowrap">{formatDisplayDate(d.entry_date)}</td>
                                                             <td className="px-3 py-1.5 font-mono font-semibold text-foreground whitespace-nowrap">{d.entry_number}</td>
                                                             <td className="px-3 py-1.5 text-muted-foreground truncate max-w-xs">{desc}</td>
                                                             <td className={`px-6 py-1.5 text-right tabular-nums font-medium whitespace-nowrap ${isNeg ? 'text-red-500 dark:text-red-400' : 'text-foreground'}`}>
@@ -458,7 +459,7 @@ const BSSection: React.FC<{
                                                     const isNeg = contribution < 0;
                                                     return (
                                                         <tr key={i} className="border-b border-border/10 hover:bg-muted/20">
-                                                            <td className="px-6 py-1.5 text-muted-foreground tabular-nums whitespace-nowrap">{d.entry_date}</td>
+                                                            <td className="px-6 py-1.5 text-muted-foreground tabular-nums whitespace-nowrap">{formatDisplayDate(d.entry_date)}</td>
                                                             <td className="px-3 py-1.5 font-mono font-semibold text-foreground whitespace-nowrap">{d.entry_number}</td>
                                                             <td className="px-3 py-1.5 text-muted-foreground break-words">{d.line_description || d.je_description}</td>
                                                             <td className={`px-4 py-1.5 text-right tabular-nums font-medium whitespace-nowrap ${isNeg ? 'text-red-500 dark:text-red-400' : 'text-foreground'}`}>
@@ -982,7 +983,7 @@ const BSCompareTab: React.FC<{ data: BSMultiItem[] }> = ({ data: cols }) => {
                                                 const isNeg = contribution < 0;
                                                 return (
                                                     <tr key={i} className="border-b border-border/10 hover:bg-muted/20">
-                                                        <td className="px-6 py-1.5 text-muted-foreground tabular-nums whitespace-nowrap">{d.entry_date}</td>
+                                                        <td className="px-6 py-1.5 text-muted-foreground tabular-nums whitespace-nowrap">{formatDisplayDate(d.entry_date)}</td>
                                                         <td className="px-3 py-1.5 font-mono font-semibold text-foreground whitespace-nowrap">{d.entry_number}</td>
                                                         <td className="px-3 py-1.5 text-muted-foreground break-words">{d.line_description || d.je_description}</td>
                                                         <td className={`px-4 py-1.5 text-right tabular-nums font-medium whitespace-nowrap ${isNeg ? 'text-red-500 dark:text-red-400' : 'text-foreground'}`}>
@@ -2241,7 +2242,7 @@ export default function AccountingDashboard() {
                                                     <tbody>
                                                         {acctGroup.lines.map((line, idx) => (
                                                             <tr key={`${line.entry_number}-${idx}`} className="border-b border-border/10 hover:bg-muted/20">
-                                                                <td className="px-4 py-1.5 text-xs text-muted-foreground tabular-nums whitespace-nowrap">{line.entry_date}</td>
+                                                                <td className="px-4 py-1.5 text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDisplayDate(line.entry_date)}</td>
                                                                 <td className="px-4 py-1.5">
                                                                     <span className="text-xs font-mono text-brand-600 dark:text-brand-400">{line.entry_number}</span>
                                                                     {!line.is_posted && <span className="ml-1 text-[9px] text-amber-600 font-bold">DRAFT</span>}
@@ -2555,7 +2556,7 @@ export default function AccountingDashboard() {
                                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 bg-muted/20">
                                         <div className="flex items-center gap-3 min-w-0 flex-1 mr-4">
                                             <span className="font-mono text-sm font-semibold text-foreground shrink-0">{entry.entry_number}</span>
-                                            <span className="text-sm text-muted-foreground shrink-0">{entry.entry_date}</span>
+                                            <span className="text-sm text-muted-foreground shrink-0">{formatDisplayDate(entry.entry_date)}</span>
                                             {entry.description && <span className="text-sm text-foreground truncate">{entry.description}</span>}
                                             {entry.reference && <span className="text-xs text-muted-foreground px-1.5 py-0.5 rounded bg-muted border border-border shrink-0">{entry.reference}</span>}
                                             {entry.source && SOURCE_BADGE[entry.source] && (

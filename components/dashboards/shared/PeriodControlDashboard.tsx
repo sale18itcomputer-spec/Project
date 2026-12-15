@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDay } from '@/utils/time';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Lock, Unlock, ShieldAlert, RefreshCw, CalendarClock } from 'lucide-react';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -18,7 +19,7 @@ const fmtTs = (iso: string | null) => {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return '';
     const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return `${formatDay(d)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
 const PeriodControlDashboard: React.FC = () => {

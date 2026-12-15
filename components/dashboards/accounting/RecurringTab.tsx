@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDisplayDate } from '@/utils/time';
 import React, { useState, useEffect, useCallback } from 'react';
 import { ChartOfAccount } from '../../../types';
 import {
@@ -199,7 +200,7 @@ const RecurringTab: React.FC<{ accounts: ChartOfAccount[] }> = ({ accounts }) =>
                                     <td className="px-4 py-2.5 font-medium text-foreground">{t.name}</td>
                                     <td className="px-4 py-2.5 text-muted-foreground capitalize">{t.frequency}</td>
                                     <td className="px-4 py-2.5 text-right tabular-nums">${fmt(amt)}</td>
-                                    <td className="px-4 py-2.5 text-muted-foreground tabular-nums">{t.last_generated_date || '—'}</td>
+                                    <td className="px-4 py-2.5 text-muted-foreground tabular-nums">{formatDisplayDate(t.last_generated_date) || '—'}</td>
                                     <td className="px-4 py-2.5 text-center">
                                         <button onClick={() => toggleActive(t)}
                                             className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${t.is_active ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300' : 'bg-muted text-muted-foreground'}`}>

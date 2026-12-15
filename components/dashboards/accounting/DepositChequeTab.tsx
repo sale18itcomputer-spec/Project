@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDisplayDate } from '@/utils/time';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { ChartOfAccount } from '../../../types';
 import { fetchUndepositedCheques, depositCheques, UndepositedCheque } from '../../../services/accountingExtrasApi';
@@ -149,7 +150,7 @@ const DepositChequeTab: React.FC<{ accounts: ChartOfAccount[] }> = ({ accounts }
                                     <input type="checkbox" checked={!!selected[c.line_id]} onChange={() => toggle(c.line_id)}
                                         className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                 </td>
-                                <td className="px-3 py-2 text-muted-foreground tabular-nums whitespace-nowrap">{c.entry_date}</td>
+                                <td className="px-3 py-2 text-muted-foreground tabular-nums whitespace-nowrap">{formatDisplayDate(c.entry_date)}</td>
                                 <td className="px-3 py-2 font-mono text-xs font-semibold text-foreground whitespace-nowrap">{c.entry_number}</td>
                                 <td className="px-3 py-2 text-muted-foreground truncate max-w-xs">{c.description}{c.reference ? ` · ${c.reference}` : ''}</td>
                                 <td className="px-3 py-2 text-right tabular-nums text-foreground">{fmt(c.amount)}</td>

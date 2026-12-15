@@ -4,7 +4,7 @@ import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { PipelineProject, UnifiedActivity, Company, Contact } from '@/types';
 import { insertRecord, updateRecord, deleteRecord } from '@/services/b2bDb';
 import { FormSection, FormInput, FormSelect, FormTextarea, FormDisplay } from '@/components/common/FormControls';
-import { formatToInputDate, parseDate, formatDateAsMDY, calculateDueDate } from '@/utils/time';
+import { formatToInputDate, parseDate, formatDay, calculateDueDate } from '@/utils/time';
 import { useB2BData } from '@/hooks/useB2BData';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
@@ -665,7 +665,7 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
                                             </div>
                                             <div className="bg-muted p-4 rounded-lg border border-border">
                                                 <p className="font-semibold text-foreground text-sm">{activity.summary}</p>
-                                                <p className="text-xs text-muted-foreground mb-2">{formatDateAsMDY(activity.date)} by {activity.responsible}</p>
+                                                <p className="text-xs text-muted-foreground mb-2">{formatDay(activity.date)} by {activity.responsible}</p>
                                                 {activity.details && <p className="text-xs text-foreground whitespace-pre-wrap">{activity.details}</p>}
                                             </div>
                                         </div>
