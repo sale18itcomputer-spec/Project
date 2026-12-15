@@ -6,6 +6,7 @@ import {
     BRAND_ACCOUNT_MAP,
 } from './accountingApi';
 import { wantTaxType, taxTypeOrFilter } from './inventoryApi';
+import { parseSerials } from '../utils/serials';
 
 /**
  * Delta reconciliation for edits to an ALREADY-ISSUED invoice.
@@ -65,7 +66,6 @@ function collect(list: any[], brandByCode: Map<string, string>): Collected {
         if (!(Math.abs(amount) > 0)) return;
         amountByBrand.set(brand, (amountByBrand.get(brand) || 0) + amount);
     };
-    const splitSerials = (raw?: string) => (raw || '').split('\n').map(s => s.trim()).filter(Boolean);
 
     for (const it of list || []) {
         if (it.isPromotion) continue; // promos are contra-revenue; out of scope for edit delta
@@ -76,7 +76,7 @@ function collect(list: any[], brandByCode: Map<string, string>): Collected {
             for (const c of it.buildComponents || []) {
                 const cq = Number(c.qty) || 0;
                 addQty(c.itemCode?.trim(), c.modelName?.trim(), cq, c.brand);
-                for (const sn of splitSerials(c.serialNumber)) {
+                for (const sn of parseSerials(c.serialNumber)) {
                     serials.set(sn, {
                         code: c.itemCode?.trim(), model: c.modelName?.trim(),
                         brand: (c.itemCode && brandByCode.get(c.itemCode)) || c.brand,
@@ -93,7 +93,7 @@ function collect(list: any[], brandByCode: Map<string, string>): Collected {
         addQty(code, model, q, it.brand);
         const brand = normalizeBrand((code && brandByCode.get(code)) || it.brand || 'Other Accessories');
         addRevenue(brand, amount);
-        for (const sn of splitSerials(it.serialNumber)) {
+        for (const sn of parseSerials(it.serialNumber)) {
             serials.set(sn, {
                 code, model,
                 brand: (code && brandByCode.get(code)) || it.brand,
@@ -224,6 +224,7 @@ export async function markSerialsSold(
             await supabase.from('serial_numbers').update(patch).in('serial_number', b);
     for (const b of chunkArr(inserts, SERIAL_CHUNK))
         await supabase.from('serial_numbers').insert(b);
+    return { conflicts };
 }
 
 /** Revert serials back to In Stock (unlink this sale), batched. Skips any unit
@@ -252,6 +253,8 @@ export interface ReconcileResult {
     serialsChanged: boolean;
     glAdjusted: boolean;
     summary: string;
+    /** Added serials that were skipped because another order already sold them. */
+    serialConflicts: { serial: string; soNo: string }[];
 }
 
 export async function reconcileIssuedInvoiceEdit(params: {
@@ -273,6 +276,7 @@ export async function reconcileIssuedInvoiceEdit(params: {
 
     let inventoryChanged = false;
     let serialsChanged = false;
+    let serialConflicts: ReconcileResult['serialConflicts'] = [];
 
     // COGS delta accumulates per (cogsBrand, inventoryBrand) as units move.
     const cogsDeltaByBrand = new Map<string, number>(); // brand → signed cost delta
@@ -351,11 +355,11 @@ export async function reconcileIssuedInvoiceEdit(params: {
     // per-serial SELECT+UPDATE round-trip here froze the save when "Select all"
     // adds hundreds of serials at once.
     if (delta.addedSerials.length) {
-        await markSerialsSold(delta.addedSerials, {
+        ({ conflicts: serialConflicts } = await markSerialsSold(delta.addedSerials, {
             startDate, soNo: params.soNo, companyName: params.companyName,
             contactName: params.contactName, createdBy: params.createdBy,
-        });
-        serialsChanged = true;
+        }));
+        serialsChanged = serialConflicts.length < delta.addedSerials.length;
     }
     if (delta.removedSerials.length) {
         const n = await revertSerialsToStock(delta.removedSerials, params.soNo);
@@ -476,7 +480,7 @@ export async function reconcileIssuedInvoiceEdit(params: {
     if (serialsChanged) parts.push('serials');
     if (glAdjusted) parts.push('journal');
     const summary = parts.length ? parts.join(' + ') + ' updated' : 'no changes needed';
-    return { inventoryChanged, serialsChanged, glAdjusted, summary };
+    return { inventoryChanged, serialsChanged, glAdjusted, summary, serialConflicts };
 }
 
 /**

@@ -42,7 +42,7 @@ import { LineItem, BuildComponent } from "./types";
 import { InvoicePreview } from "./InvoicePreview";
 import { InvoiceForm } from "./InvoiceForm";
 import { carryTaxType } from "../../../../lib/docTaxType";
-import { findSerialProblem, type SerialLine } from '@/utils/serials';
+import { findSerialProblem, parseSerials, type SerialLine } from '@/utils/serials';
 
 
 
@@ -827,7 +827,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                                     costItems.push({ brand: resolvedBrand, qty: compQty, unit_price: unitCost, cogsBrand: 'PC Build', label: code || model || comp.modelName });
                                 }
 
-                                const serials = (comp.serialNumber || '').split('\n').map(s => s.trim()).filter(s => s.length > 0);
+                                const serials = parseSerials(comp.serialNumber);
                                 for (const sn of serials) {
                                     await syncSerial(sn, {
                                         brand: (code && brandMap.get(code)) || matched?.brand || comp.brand || '',
@@ -876,10 +876,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                             brandTotals['Other Accessories'] = (brandTotals['Other Accessories'] ?? 0) + (Number(item.amount) || 0);
                         }
 
-                        const serials = (item.serialNumber || '')
-                            .split('\n')
-                            .map(s => s.trim())
-                            .filter(s => s.length > 0);
+                        const serials = parseSerials(item.serialNumber);
 
                         for (const sn of serials) {
                             await syncSerial(sn, {
@@ -1049,6 +1046,9 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                         newItems: items,
                         brandByCode,
                     });
+                    if (res.serialConflicts.length > 0) {
+                        addToast(`Skipped already-sold serial number(s): ${res.serialConflicts.map(c => `${c.serial} (sold on ${c.soNo})`).join(', ')}`, 'error');
+                    }
                     if (res.inventoryChanged) refetchModule('Inventory');
                     if (res.serialsChanged) refetchModule('Serial Numbers');
                     if (res.inventoryChanged || res.serialsChanged || res.glAdjusted) {

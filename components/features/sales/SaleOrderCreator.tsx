@@ -10,6 +10,7 @@ import { useNavigation } from "../../../contexts/NavigationContext";
 import { useB2B } from "../../../contexts/B2BContext";
 import { createSaleOrderSheet, readQuotationSheetData, uploadFile, generateSaleOrderNo } from "../../../services/api";
 import { formatToInputDate } from "../../../utils/time";
+import { loadedLineAmount } from "../../../utils/docRules";
 import { FormSection, FormInput, FormSelect } from "../../common/FormControls";
 import PrintableSaleOrder from "../../pdf/PrintableSaleOrder";
 import PdfPreviewPane from "../../pdf/PdfPreviewPane";
@@ -373,7 +374,7 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
                         unitPrice: item.unitPrice || 0,
                         commission: 0,
                         // Cashback/promotion rows carry their own negative amount and must stay flagged as promotions.
-                        amount: item.isPromotion ? (parseFloat(String(item.amount)) || 0) : (item.qty || 1) * (item.unitPrice || 0),
+                        amount: loadedLineAmount(item, (item.qty || 1) * (item.unitPrice || 0)),
                         ...(item.isPromotion ? { isPromotion: true } : {}),
                     };
                 });

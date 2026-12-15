@@ -25,7 +25,8 @@ import { generatePDF } from '@/lib/pdfClient';
 import { useColumnWidths } from '@/hooks/useColumnWidths';
 import { ColumnWidthPopover } from './ColumnWidthPopover';
 import { readFormDraft, useFormDraft } from '../../../hooks/useFormDraft';
-import { findSerialProblem, type SerialLine } from '@/utils/serials';
+import { findSerialProblem, parseSerials, type SerialLine } from '@/utils/serials';
+import { invoiceAlreadyMovedStock } from '@/utils/docRules';
 
 const DO_STATUS_OPTIONS: DeliveryOrder['Status'][] = ['Pending', 'Delivered', 'Cancelled'];
 const CURRENCY_OPTIONS: ('USD' | 'KHR')[] = ['USD', 'KHR'];
@@ -327,8 +328,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
             // from another lot of the same code. Only a DO with no issued invoice behind it
             // moves stock.
             const linkedInvStatus = invoices?.find(i => i['Inv No'] === doc['Inv No'])?.['Status'];
-            const invoiceAlreadyMovedStock = !!linkedInvStatus && linkedInvStatus !== 'Draft' && linkedInvStatus !== 'Cancel';
-            if (doc['Status'] === 'Delivered' && !wasAlreadyDelivered && !invoiceAlreadyMovedStock) {
+            if (doc['Status'] === 'Delivered' && !wasAlreadyDelivered && !invoiceAlreadyMovedStock(linkedInvStatus)) {
                 // For each line item, find the matching in-stock inventory lot
                 // (oldest first / FIFO), deduct its qty, and collect its cost for
                 // the COGS journal entry. Deduction and cost lookup share the same
@@ -493,7 +493,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                                     costItems.push({ brand: matched.brand ?? comp.brand, qty: compQty, unit_price: matched.unitCost });
                                 }
 
-                                const serials = (comp.serialNumber || '').split('\n').map(s => s.trim()).filter(s => s.length > 0);
+                                const serials = parseSerials(comp.serialNumber);
                                 for (const sn of serials) {
                                     await syncSerial(sn, {
                                         brand: (code && brandMap.get(code)) || matched?.brand || comp.brand || '',
@@ -517,10 +517,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                             costItems.push({ brand: matched.brand ?? undefined, qty, unit_price: matched.unitCost });
                         }
 
-                        const serials = (item.serialNumber || '')
-                            .split('\n')
-                            .map(s => s.trim())
-                            .filter(s => s.length > 0);
+                        const serials = parseSerials(item.serialNumber);
 
                         for (const sn of serials) {
                             await syncSerial(sn, {

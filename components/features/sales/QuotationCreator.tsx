@@ -11,6 +11,7 @@ import { useNavigation } from "../../../contexts/NavigationContext";
 import { createQuotationSheet, readQuotationSheetData } from "../../../services/b2bDb";
 import { generateQuoteNo } from "../../../services/api";
 import { defaultQuoteValidity, formatToInputDate } from "../../../utils/time";
+import { loadedLineAmount } from "../../../utils/docRules";
 import Spinner from "../../common/Spinner";
 import { FormSection, FormInput, FormSelect, FormTextarea } from "../../common/FormControls";
 import QuotationPDFPreview from "./QuotationPDFPreview";
@@ -507,7 +508,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
                             id: `item-${Date.now()}-${Math.random()}`,
                             commission: c,
                             // Recalculate amount on load for consistency, but a cashback/promotion row has qty 0 and stores its own (negative) amount: keep it, never recompute it to 0.
-                            amount: item.isPromotion ? (parseFloat(String(item.amount)) || 0) : q * (p + c),
+                            amount: loadedLineAmount(item, q * (p + c)),
                         };
                     });
                     setItems(formattedItems);

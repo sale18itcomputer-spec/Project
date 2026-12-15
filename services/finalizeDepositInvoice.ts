@@ -8,14 +8,14 @@ import { wantTaxType, taxTypeOrFilter, findStockShortfalls, stockShortfallMessag
  * Issue the FINAL invoice for a deposit / pre-order invoice once the goods land.
  *
  * The deposit invoice (e.g. TI2026-00002) stays exactly as-is — it keeps its
- * deposit-receipt JE, which already declared VAT on the deposit. This creates a
+ * deposit-receipt JE. This creates a
  * SEPARATE final invoice with the NEXT number in the VAT/INV series (e.g.
  * TI2026-00003) that carries the WHOLE sale:
  *   • recognizes full revenue + COGS, relieves inventory + marks serials Sold,
- *   • declares only the REMAINING VAT (full VAT − VAT already declared on the
- *     deposit), since VAT is booked at both deposit and final,
- *   • applies the NET deposit against AR (DR 25000), so the customer owes the
- *     balance (grand total − deposit),
+ *   • releases exactly what the deposit's own journal entry holds in 25000, and
+ *     declares the VAT that entry did not declare. Deposits are booked whole today;
+ *     older ones split their VAT out (TI2026-00002). Reading the entry suits both,
+ *   • leaves the customer owing the balance (grand total − deposit),
  *   • links back to the deposit invoice and stamps `deposit_finalized_by` on it
  *     so it drops out of open A/R (no double-count).
  */
@@ -25,6 +25,23 @@ export interface IssueFinalResult {
     finalInvNo: string;
     balanceDue: number;
     summary: string;
+    /** Serials that were skipped because another order already sold them. */
+    serialConflicts: { serial: string; soNo: string }[];
+}
+
+/** What the deposit's posted journal entry really holds: the liability (25000) and any VAT (23000). */
+async function bookedDeposit(invNo: string): Promise<{ held: number; vat: number }> {
+    const { data: entries, error } = await supabase.from('journal_entries')
+        .select('id').eq('reference', invNo).eq('source', 'deposit_receipt').eq('is_posted', true);
+    if (error) throw new Error(`Could not read the deposit entry of ${invNo}: ${error.message}`);
+    if (!entries?.length) return { held: 0, vat: 0 };
+    const { data: lines, error: linesError } = await supabase.from('journal_entry_lines')
+        .select('account_number, debit, credit').in('journal_entry_id', entries.map(e => e.id));
+    if (linesError) throw new Error(`Could not read the deposit entry of ${invNo}: ${linesError.message}`);
+    const credited = (account: string) => Math.round((lines ?? [])
+        .filter(l => l.account_number === account)
+        .reduce((sum, l) => sum + (Number(l.credit) || 0) - (Number(l.debit) || 0), 0) * 100) / 100;
+    return { held: credited('25000'), vat: credited('23000') };
 }
 
 export async function finalizeDepositInvoice(params: {
@@ -49,15 +66,47 @@ export async function finalizeDepositInvoice(params: {
     const shortfalls = await findStockShortfalls(params.items);
     if (shortfalls.length > 0) throw new Error(stockShortfallMessage(shortfalls));
 
-    // ── Amounts (deposit is VAT-inclusive; VAT was booked on it already) ─────
+    // ── Amounts (the deposit is VAT-inclusive) ───────────────────────────────
     const subtotal = params.items.reduce((s: number, it: any) => s + (Number(it.amount) || 0), 0);
     const grandTotal = isVAT ? Math.round(subtotal * 1.1 * 100) / 100 : subtotal;
     const fullVAT = isVAT ? Math.round(subtotal * 0.1 * 100) / 100 : 0;
     const deposit = Number(dep['Deposit']) || 0;
-    const depositVAT = isVAT ? Math.round((deposit - deposit / 1.1) * 100) / 100 : 0;
-    const netDeposit = Math.round((deposit - depositVAT) * 100) / 100;
-    const remainingVAT = Math.round((fullVAT - depositVAT) * 100) / 100;
+    const booked = await bookedDeposit(depositInvNo);
+    if (Math.abs(booked.held + booked.vat - deposit) > 0.01) {
+        throw new Error(
+            `${depositInvNo} shows a deposit of $${deposit.toFixed(2)}, but its posted deposit entry holds $${(booked.held + booked.vat).toFixed(2)}. ` +
+            `Correct the deposit entry first. Nothing was changed.`,
+        );
+    }
+    const remainingVAT = Math.round((fullVAT - booked.vat) * 100) / 100;
     const balanceDue = Math.round((grandTotal - deposit) * 100) / 100;
+
+    // Backfill brand for any item the pricelist doesn't cover. PO/inventory-only
+    // codes (e.g. Lenovo units bought via PO but never added to the sales pricelist)
+    // resolve to no brand → the JE would misroute revenue/COGS/inventory to the
+    // "Other Accessories" default. Fill those from the inventory brand so every line
+    // posts under the correct brand accounts.
+    const brandByCode = new Map(params.brandByCode);
+    const missingCodes = [...new Set(
+        params.items.map((it: any) => String(it.itemCode || '').trim()).filter((c: string) => c && !brandByCode.get(c)),
+    )];
+    if (missingCodes.length) {
+        const { data: invBrands } = await supabase.from('inventory').select('code, brand').in('code', missingCodes);
+        for (const r of invBrands || []) {
+            const c = String(r.code || '').trim();
+            if (c && r.brand && !brandByCode.get(c)) brandByCode.set(c, r.brand);
+        }
+    }
+    const delta = computeInvoiceEditDelta([], params.items, brandByCode);
+
+    // Cashback lines are booked as a sale discount, the same way a normal invoice books them.
+    // Checked here, before anything is written: an entry that cannot balance must not leave an
+    // invoice and a stock deduction behind it.
+    const cashback = -params.items.filter((it: any) => it.isPromotion).reduce((s: number, it: any) => s + (Number(it.amount) || 0), 0);
+    const revenue = Object.values(delta.revDeltaByBrand).filter(amt => amt > 0.005).reduce((s, amt) => s + amt, 0);
+    if (Math.abs(revenue - cashback - subtotal) > 0.01 || cashback < -0.005 || remainingVAT < -0.005 || balanceDue < -0.005) {
+        throw new Error(`The lines, VAT and deposit of ${depositInvNo} do not add up, so it cannot be posted. Nothing was changed.`);
+    }
 
     // ── 1. Mint the next number in the series + create the final invoice row ─
     const finalInvNo = await generateInvNo(taxable);
@@ -96,23 +145,6 @@ export async function finalizeDepositInvoice(params: {
     catch (e: any) { console.warn('[finalizeDepositInvoice] finalized_from_deposit not set (run migration?):', e?.message); }
 
     // ── 2. Relieve inventory (FIFO) + collect COGS, mark serials Sold ────────
-    // Backfill brand for any item the pricelist doesn't cover. PO/inventory-only
-    // codes (e.g. Lenovo units bought via PO but never added to the sales pricelist)
-    // resolve to no brand → the JE would misroute revenue/COGS/inventory to the
-    // "Other Accessories" default. Fill those from the inventory brand so every line
-    // posts under the correct brand accounts.
-    const brandByCode = new Map(params.brandByCode);
-    const missingCodes = [...new Set(
-        params.items.map((it: any) => String(it.itemCode || '').trim()).filter((c: string) => c && !brandByCode.get(c)),
-    )];
-    if (missingCodes.length) {
-        const { data: invBrands } = await supabase.from('inventory').select('code, brand').in('code', missingCodes);
-        for (const r of invBrands || []) {
-            const c = String(r.code || '').trim();
-            if (c && r.brand && !brandByCode.get(c)) brandByCode.set(c, r.brand);
-        }
-    }
-    const delta = computeInvoiceEditDelta([], params.items, brandByCode);
     // Only relieve stock of the deposit invoice's tax type (or unclassified) — a VAT
     // final invoice can't draw non-VAT stock and vice-versa.
     const wantTax = taxable === 'Commercial Invoice' ? 'ANY' as const : wantTaxType(isVAT);
@@ -141,7 +173,7 @@ export async function finalizeDepositInvoice(params: {
     }
     // Batched — a per-serial round-trip here froze the finalize when many serials
     // were captured. markSerialsSold skips any unit already Sold to a different SO.
-    await markSerialsSold(delta.addedSerials, {
+    const { conflicts } = await markSerialsSold(delta.addedSerials, {
         startDate: invDate,
         soNo: dep['SO No'] || finalInvNo,
         companyName: dep['Company Name'] || '',
@@ -149,18 +181,19 @@ export async function finalizeDepositInvoice(params: {
         createdBy: params.createdBy,
     });
 
-    // ── 3. Post the final-invoice JE (split VAT + net deposit applied) ───────
-    //   DR AR (balance)  DR 25000 (net deposit)
-    //   CR revenue/brand  CR VAT (remaining)   [+ COGS DR / Inventory CR]
+    // ── 3. Post the final-invoice JE ─────────────────────────────────────────
+    //   DR AR (balance)  DR 25000 (deposit held)  DR 41100 (cashback)
+    //   CR revenue/brand  CR VAT (not yet declared)   [+ COGS DR / Inventory CR]
     const lines: { account_number: string; description: string; debit: number; credit: number }[] = [];
     if (balanceDue > 0.005) lines.push({ account_number: '11900', description: `AR — ${finalInvNo}`, debit: balanceDue, credit: 0 });
-    if (netDeposit > 0.005) lines.push({ account_number: '25000', description: `Deposit applied (from ${depositInvNo}) — ${finalInvNo}`, debit: netDeposit, credit: 0 });
+    if (booked.held > 0.005) lines.push({ account_number: '25000', description: `Deposit applied (from ${depositInvNo}) — ${finalInvNo}`, debit: booked.held, credit: 0 });
+    if (cashback > 0.005) lines.push({ account_number: '41100', description: `Sale Discount — ${finalInvNo}`, debit: cashback, credit: 0 });
     for (const [rawBrand, amt] of Object.entries(delta.revDeltaByBrand)) {
         if (amt <= 0.005) continue;
         const brand = normalizeBrand(rawBrand);
         lines.push({ account_number: BRAND_ACCOUNT_MAP[brand]?.revenue ?? '40600', description: `Revenue ${brand} — ${finalInvNo}`, debit: 0, credit: amt });
     }
-    if (isVAT && remainingVAT > 0.005) lines.push({ account_number: '23000', description: `VAT Output (net of deposit VAT) — ${finalInvNo}`, debit: 0, credit: remainingVAT });
+    if (isVAT && remainingVAT > 0.005) lines.push({ account_number: '23000', description: `VAT Output${booked.vat > 0.005 ? ' (net of deposit VAT)' : ''} — ${finalInvNo}`, debit: 0, credit: remainingVAT });
     for (const { brand: rawBrand, qty, unit_price, label } of costItems) {
         const cost = qty * unit_price;
         const isZero = cost <= 0.005; // free / zero-cost stock still left inventory: journal it at $0.00
@@ -182,6 +215,7 @@ export async function finalizeDepositInvoice(params: {
     return {
         finalInvNo,
         balanceDue,
-        summary: `${finalInvNo} issued — full sale recognized, deposit ${deposit.toLocaleString()} applied, VAT ${remainingVAT.toLocaleString()} (net of deposit VAT), balance due ${balanceDue.toLocaleString()}`,
+        serialConflicts: conflicts,
+        summary: `${finalInvNo} issued — full sale recognized, deposit ${deposit.toLocaleString()} applied, VAT ${remainingVAT.toLocaleString()}${booked.vat > 0.005 ? ' (net of deposit VAT)' : ''}, balance due ${balanceDue.toLocaleString()}`,
     };
 }

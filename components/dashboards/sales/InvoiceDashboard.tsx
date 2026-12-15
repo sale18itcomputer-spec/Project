@@ -172,6 +172,9 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
             setInvoices(prev => prev ? prev.map(i => i['Inv No'] === inv['Inv No'] ? ({ ...i, deposit_finalized_by: res.finalInvNo } as any) : i) : prev);
             setFinalizedRefs(prev => new Set(prev).add(res.finalInvNo));
             addToast(`${res.summary}.`, 'success');
+            if (res.serialConflicts.length > 0) {
+                addToast(`Skipped already-sold serial number(s): ${res.serialConflicts.map(c => `${c.serial} (sold on ${c.soNo})`).join(', ')}`, 'error');
+            }
             refetchModule?.('Invoices');
             refetchModule?.('Inventory');
             refetchModule?.('Serial Numbers');
@@ -825,7 +828,7 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                 {financeTarget && (() => {
                     const grand = Number(financeTarget['Amount']) || 0;
                     const dep = Number(financeTarget['Deposit']) || 0;
-                    return <>Goods have arrived for deposit invoice <strong>{financeTarget['Inv No']}</strong>. This issues a <strong>new final invoice</strong> (next number in the series) for the full <strong>{grand.toLocaleString()}</strong>: it recognizes revenue + COGS, relieves inventory, marks serials Sold, and applies the <strong>{dep.toLocaleString()}</strong> deposit — customer balance due <strong>{(grand - dep).toLocaleString()}</strong>. {financeTarget['Taxable'] === 'VAT' && <>Only the remaining VAT is declared (the deposit already declared its share.) </>}The deposit invoice stays as-is and drops out of open A/R.</>;
+                    return <>Goods have arrived for deposit invoice <strong>{financeTarget['Inv No']}</strong>. This issues a <strong>new final invoice</strong> (next number in the series) for the full <strong>{grand.toLocaleString()}</strong>: it recognizes revenue + COGS, relieves inventory, marks serials Sold, and applies the <strong>{dep.toLocaleString()}</strong> deposit — customer balance due <strong>{(grand - dep).toLocaleString()}</strong>. {financeTarget['Taxable'] === 'VAT' && <>VAT already declared on the deposit is not declared again. </>}The deposit invoice stays as-is and drops out of open A/R.</>;
                 })()}
             </ConfirmationModal>
 
