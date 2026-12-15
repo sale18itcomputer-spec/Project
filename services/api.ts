@@ -761,6 +761,30 @@ export const releaseInvNoIfUnused = async (invNo: string): Promise<void> => {
 };
 
 /**
+ * Next receipt number (OR2026-00001), shared by B2C and B2B. Call it when SAVING, never when a
+ * window opens: every call uses a number up, and 26 of the first 87 receipts of 2026 went
+ * missing because opening "Record Payment" took one even if it was then cancelled.
+ */
+export const generateReceiptNo = async (): Promise<string> => {
+    const prefix = `OR${new Date().getFullYear()}-`;
+    const { data, error } = await supabase.rpc('next_document_seq', { p_key: prefix });
+    if (error || data == null) throw new Error(error?.message || 'Could not get a receipt number');
+    return `${prefix}${String(data as number).padStart(5, '0')}`;
+};
+
+/**
+ * Give a receipt number back after a failed save. A save can time out on screen yet still reach
+ * the database, so both books are checked first; if that check fails, the number is kept.
+ */
+export const releaseReceiptNoIfUnused = async (rvNo: string): Promise<void> => {
+    for (const table of ['receipts', 'b2b_receipts']) {
+        const { data, error } = await supabase.from(table).select('"RV No"').eq('"RV No"', rvNo).limit(1);
+        if (error || !data || data.length > 0) return;
+    }
+    await releaseInvNoIfUnused(rvNo); // only steps back if nobody has taken a later number
+};
+
+/**
  * Provisional invoice number for DISPLAY only — reads the document_sequences
  * counter WITHOUT consuming it. Editors show this while the user works so
  * opening a form (or toggling VAT/Non-VAT, attaching an SO) never burns a

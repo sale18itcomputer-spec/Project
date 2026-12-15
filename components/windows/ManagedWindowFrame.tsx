@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef, useId } from 'react';
 import { Minus, X, ExternalLink } from 'lucide-react';
 import { ManagedWindow, SnapZone, useWindowManager } from '../../contexts/WindowManagerContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import ErrorBoundary from '../common/ErrorBoundary';
 
 const SNAP_MARGIN = 24;
 
@@ -276,7 +277,7 @@ const ManagedWindowFrame: React.FC<{ win: ManagedWindow; isFocused: boolean }> =
                 </div>
 
                 <div className={`@container flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-border ${win.noPadding ? 'p-0' : 'p-6'}`}>
-                    {win.content}
+                    <ErrorBoundary name="This window">{win.content}</ErrorBoundary>
                 </div>
 
                 {win.footer && (

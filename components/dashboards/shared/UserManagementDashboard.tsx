@@ -293,6 +293,11 @@ const UserManagementDashboard: React.FC = () => {
   const handleDeleteUser = async () => {
     if (!isDeleting) return;
     try {
+      // Without a live sign-in the database deletes nothing and reports no error.
+      if (!(await adminHeaders()).Authorization) {
+        addToast('Please sign in again to delete a user.', 'error');
+        return;
+      }
       await deleteRecord('Users', isDeleting.UserID);
       addToast('User deleted successfully', 'success');
       await refreshUsers();

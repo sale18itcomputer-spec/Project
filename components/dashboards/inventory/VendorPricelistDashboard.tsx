@@ -7,7 +7,6 @@ import { Pencil, Filter, Tag, Package, Download, Upload, Loader2 } from 'lucide-
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
 import { DataTableColumnToggle } from "../../common/DataTableColumnToggle";
 import { Badge } from "../../ui/badge";
-import ExcelJS from 'exceljs';
 import { useToast } from "../../../contexts/ToastContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -84,7 +83,7 @@ const VendorPricelistDashboard: React.FC = () => {
             'Vendor Name', 'Brand', 'Model Name', 'Specification',
             'Dealer Price', 'User Price', 'Promotion', 'Currency', 'Status', 'Remarks'
         ];
-        const workbook = new ExcelJS.Workbook();
+        const workbook = new (await import('exceljs')).default.Workbook();
         const worksheet = workbook.addWorksheet('Template');
         worksheet.addRow(headers);
         const buffer = await workbook.xlsx.writeBuffer();
@@ -111,7 +110,7 @@ const VendorPricelistDashboard: React.FC = () => {
 
         try {
             const buffer = await file.arrayBuffer();
-            const workbook = new ExcelJS.Workbook();
+            const workbook = new (await import('exceljs')).default.Workbook();
             await workbook.xlsx.load(buffer);
             const worksheet = workbook.worksheets[0];
 

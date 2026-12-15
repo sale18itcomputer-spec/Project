@@ -10,7 +10,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { createQuotationSheet, readQuotationSheetData } from "../../../services/b2bDb";
 import { generateQuoteNo } from "../../../services/api";
-import { formatToInputDate } from "../../../utils/time";
+import { defaultQuoteValidity, formatToInputDate } from "../../../utils/time";
 import Spinner from "../../common/Spinner";
 import { FormSection, FormInput, FormSelect, FormTextarea } from "../../common/FormControls";
 import QuotationPDFPreview from "./QuotationPDFPreview";
@@ -346,7 +346,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
             return {
                 ...existingQuotation,
                 'Quote Date': existingQuotation['Quote Date'] ? formatToInputDate(existingQuotation['Quote Date']) : getTodayDateString(),
-                'Validity Date': existingQuotation['Validity Date'] ? formatToInputDate(existingQuotation['Validity Date']) : getTodayDateString(),
+                'Validity Date': existingQuotation['Validity Date'] ? formatToInputDate(existingQuotation['Validity Date']) : defaultQuoteValidity(formatToInputDate(existingQuotation['Quote Date'])),
                 'Prepared By': existingQuotation['Prepared By'] || preparedByName,
                 'Prepared By Position': existingQuotation['Prepared By Position'] || (currentUser ? (
                     currentUser.Name?.toLowerCase().includes('sreyneang') 
@@ -366,7 +366,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
         return {
             'Quote No': nextQuotationNumber,
             'Quote Date': getTodayDateString(),
-            'Validity Date': getTodayDateString(),
+            'Validity Date': defaultQuoteValidity(),
             'Status': 'Open',
             'Currency': 'USD',
             'Created By': currentUser?.Name || '',

@@ -7,9 +7,8 @@ import { Receipt } from '../../types';
 import { useData } from '../../contexts/DataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { createRecord, updateRecord } from '../../services/api';
+import { createRecord, updateRecord, generateReceiptNo, releaseReceiptNoIfUnused } from '../../services/api';
 import { completeSettledInvoice, fetchCreditApplied, getCreditMemoArCredit } from '../../services/creditMemoApi';
-import { supabase } from '../../lib/supabase';
 import { formatCurrencySmartly } from '../../utils/formatters';
 import { formatToSheetDate } from '../../utils/time';
 import { InvoiceAR } from '../../utils/collection';
@@ -85,15 +84,6 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
         return () => { alive = false; };
     }, [memoNo]);
 
-    const [nextRVNo, setNextRVNo] = useState('');
-    useEffect(() => {
-        const prefix = `OR${new Date().getFullYear()}-`;
-        supabase.rpc('next_document_seq', { p_key: prefix }).then(({ data, error }) => {
-            if (error || data == null) return;
-            setNextRVNo(`${prefix}${String(data).padStart(5, '0')}`);
-        });
-    }, []);
-
     const amount = useMemo(() => {
         const n = parseFloat(amountStr);
         return isFinite(n) ? round2(n) : 0;
@@ -103,7 +93,7 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
     const isPartial = amount > 0 && amount < ar.outstanding - 0.005;
     // The memo's AR credit must cover everything applied so far plus this application.
     const glShort = !!selected && arCredit !== null && arCredit + 0.005 < selected.applied + amount;
-    const isValid = !!selected && amount > 0.005 && !overApply && !!nextRVNo && arCredit !== null && !glShort;
+    const isValid = !!selected && amount > 0.005 && !overApply && arCredit !== null && !glShort;
 
     useEffect(() => {
         requestAnimationFrame(() => requestAnimationFrame(() => setIsShowing(true)));
@@ -148,6 +138,17 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
             return;
         }
 
+        // Taken only now, after every check has passed, so cancelling leaves no gap.
+        let rvNo: string;
+        try {
+            rvNo = await generateReceiptNo();
+        } catch (err: any) {
+            addToast(`Credit not applied: ${err.message}`, 'error');
+            setIsSubmitting(false);
+            setConfirming(false);
+            return;
+        }
+
         const matchingDO = deliveryOrders?.find(d => d['Inv No'] === invoice['Inv No']);
         const company = companies?.find(c => c['Company Name'] === invoice['Company Name']);
 
@@ -163,7 +164,7 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
         }];
 
         const payload: Partial<Receipt> = {
-            'RV No': nextRVNo,
+            'RV No': rvNo,
             'RV Date': formatToSheetDate(rvDate),
             'Inv No': invoice['Inv No'],
             'SO No': invoice['SO No'] || undefined,
@@ -200,7 +201,7 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
         try {
             const saved = await createRecord('Receipts', payload) as Receipt;
             setReceipts(prev => prev
-                ? prev.map(r => r['RV No'] === nextRVNo ? saved : r)
+                ? prev.map(r => r['RV No'] === rvNo ? saved : r)
                 : [saved]
             );
 
@@ -221,13 +222,14 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
             }
 
             addToast(
-                `${formatCurrencySmartly(amount, currency)} of credit memo ${memoNo} applied to ${invoice['Inv No']} · ${nextRVNo}`,
+                `${formatCurrencySmartly(amount, currency)} of credit memo ${memoNo} applied to ${invoice['Inv No']} · ${rvNo}`,
                 'success',
             );
             setIsShowing(false);
             setTimeout(onClose, 200);
         } catch (err: any) {
-            setReceipts(prev => prev ? prev.filter(r => r['RV No'] !== nextRVNo) : null);
+            setReceipts(prev => prev ? prev.filter(r => r['RV No'] !== rvNo) : null);
+            await releaseReceiptNoIfUnused(rvNo).catch(() => { /* the number stays used */ });
             addToast(`Failed to apply credit: ${err.message}`, 'error');
             setIsSubmitting(false);
             setConfirming(false);
@@ -389,7 +391,7 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
                                 <li>
                                     Credit left on {memoNo}: {formatCurrencySmartly(selected.remaining, currency)} → {formatCurrencySmartly(Math.max(0, round2(selected.remaining - amount)), currency)}
                                 </li>
-                                <li>No cash moves and no journal entry is posted. Cancel receipt {nextRVNo} to reverse it.</li>
+                                <li>No cash moves and no journal entry is posted. Cancel the new receipt to reverse it.</li>
                             </ul>
                         </div>
                     )}
@@ -421,9 +423,7 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
                             </div>
                         )}
                         <div className="text-[11px] text-muted-foreground">
-                            {nextRVNo
-                                ? <>Receipt <span className="font-mono font-semibold text-foreground">{nextRVNo}</span> (method <span className="font-semibold text-foreground">Credit Memo</span>) will be created. No journal entry is posted.</>
-                                : 'Reserving the next receipt number…'}
+                            A receipt (method <span className="font-semibold text-foreground">Credit Memo</span>) will be created and numbered when you save. No journal entry is posted.
                         </div>
                     </div>
                 </div>

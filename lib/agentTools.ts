@@ -14,6 +14,7 @@ import { webSearch, webFetch } from './agentWeb';
 import { rememberFact, listFacts, forgetFact, saveSkill, listSkills, getSkill } from './agentMemory';
 import { ragSearch } from './agentRag';
 import { listMcpToolsInfo, callMcpTool } from './agentMcp';
+import { defaultQuoteValidity } from '../utils/time';
 
 export interface ToolContext {
   supabase: SupabaseClient;
@@ -446,7 +447,7 @@ const documentTools: AgentTool[] = [
       const quoteNo = await nextDocNo(supabase, 'quotations', 'Quote No', 'Q-');
       const { itemsJSON, subTotal, vat, grand, isVat } = buildDocItems(items, taxType);
       const today = new Date().toISOString().slice(0, 10);
-      const validity = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+      const validity = defaultQuoteValidity();
       const { data: co } = await supabase.from('companies').select('*').ilike('Company Name', str(companyName)).limit(1);
       const company: any = co?.[0];
       const payload: Record<string, any> = {
@@ -523,7 +524,7 @@ const documentTools: AgentTool[] = [
     summarize: ({ quoteNo }) => `Duplicate quotation ${str(quoteNo)} → new Open quote`,
     run: async ({ quoteNo }, { supabase, userName }) => {
       if (!str(quoteNo)) throw new Error('quoteNo is required');
-      const validity = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+      const validity = defaultQuoteValidity();
       const r = await duplicateDoc(supabase, {
         table: 'quotations', keyCol: 'Quote No', prefix: 'Q-', status: 'Open',
         dateCol: 'Quote Date', srcKey: str(quoteNo), userName, extra: { 'Validity Date': validity },

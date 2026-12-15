@@ -7,6 +7,7 @@ import Header from './Header';
 import MobileBottomNav from './MobileBottomNav';
 import GlobalSearch from '@/components/common/GlobalSearch';
 import AiChatWidget from '@/components/common/AiChatWidget';
+import ErrorBoundary from '@/components/common/ErrorBoundary';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { Z } from '@/lib/zIndex';
@@ -242,7 +243,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     onResizeMouseDown={() => {}} onResizeDoubleClick={() => {}}
                 />
                 <main className="mobile-content px-3">
-                    <div key={pathname} className="animate-slide-up">{children}</div>
+                    <div key={pathname} className="animate-slide-up"><ErrorBoundary>{children}</ErrorBoundary></div>
                 </main>
                 <MobileBottomNav />
                 <GlobalSearch />
@@ -266,7 +267,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <Header onMenuClick={() => {}} isSidebarOpen={false} isMobile={false} isSidebarCollapsed={isSidebarCollapsed} onToggleSidebar={handleToggleCollapse} />
                 <main className={`flex-1 min-h-0 ${isConstrained ? 'overflow-hidden' : 'overflow-y-auto overflow-x-hidden'} ${!isConstrained ? 'p-3 md:p-4 lg:p-5' : ''}`}>
                     <div key={pathname} className={`${isConstrained ? 'h-full' : ''} animate-slide-up`}>
-                        {children}
+                        <ErrorBoundary>{children}</ErrorBoundary>
                     </div>
                 </main>
             </div>

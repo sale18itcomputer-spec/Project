@@ -8,10 +8,9 @@ import { useData } from '../../contexts/DataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigation } from '../../contexts/NavigationContext';
 import { useToast } from '../../contexts/ToastContext';
-import { createRecord, updateRecord } from '../../services/api';
+import { createRecord, updateRecord, generateReceiptNo, releaseReceiptNoIfUnused } from '../../services/api';
 import { autoPostReceiptJournal, PAYMENT_METHOD_TO_ACCOUNT, fetchChartOfAccounts } from '../../services/accountingApi';
 import { ChartOfAccount } from '../../types';
-import { supabase } from '../../lib/supabase';
 import { completeSettledInvoice } from '../../services/creditMemoApi';
 import { formatCurrencySmartly } from '../../utils/formatters';
 import { formatToSheetDate } from '../../utils/time';
@@ -88,21 +87,6 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
         if (!accountTouched) setDepositAccount(PAYMENT_METHOD_TO_ACCOUNT[paymentMethod] ?? '11100');
     }, [paymentMethod, accountTouched]);
 
-    // Next RV No via the persistent document_sequences counter. Previously
-    // computed from the client-side `receipts` array (B2C-only, stale) via
-    // MAX+1 — that let a number already used in b2b_receipts get reissued
-    // here (OR2026-00003 collided with an existing B2B cheque receipt).
-    // next_document_seq is atomic and checked across both tables at seed
-    // time, so it can't hand out an already-used number.
-    const [nextRVNo, setNextRVNo] = useState('');
-    useEffect(() => {
-        const prefix = `OR${new Date().getFullYear()}-`;
-        supabase.rpc('next_document_seq', { p_key: prefix }).then(({ data, error }) => {
-            if (error || data == null) return; // leave blank — submit stays disabled
-            setNextRVNo(`${prefix}${String(data).padStart(5, '0')}`);
-        });
-    }, []);
-
     const amount = useMemo(() => {
         const n = parseFloat(amountStr);
         return isFinite(n) ? n : 0;
@@ -110,7 +94,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
 
     const isPartial = amount > 0 && amount < ar.outstanding;
     const overpayment = amount > ar.outstanding;
-    const isValid = amount > 0 && !overpayment && !!nextRVNo && !!depositAccount;
+    const isValid = amount > 0 && !overpayment && !!depositAccount;
 
     // ── Animate in ────────────────────────────────────────────────────────────
     useEffect(() => {
@@ -137,6 +121,16 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
         if (!isValid || isSubmitting) return;
 
         setIsSubmitting(true);
+
+        // The number is taken here, not when the window opens, so cancelling leaves no gap.
+        let rvNo: string;
+        try {
+            rvNo = await generateReceiptNo();
+        } catch (err: any) {
+            addToast(`Payment not recorded: ${err.message}`, 'error');
+            setIsSubmitting(false);
+            return;
+        }
 
         // Find a matching DO for this invoice (optional, populates DO No field)
         const matchingDO = deliveryOrders?.find(d => d['Inv No'] === invoice['Inv No']);
@@ -186,7 +180,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
         }
 
         const payload: Partial<Receipt> = {
-            'RV No': nextRVNo,
+            'RV No': rvNo,
             'RV Date': formatToSheetDate(rvDate),
             'Inv No': invoice['Inv No'],
             'SO No': invoice['SO No'] || undefined,
@@ -225,14 +219,14 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
             const saved = await createRecord('Receipts', payload) as Receipt;
             // Replace optimistic with server record (in case server normalized fields)
             setReceipts(prev => prev
-                ? prev.map(r => r['RV No'] === nextRVNo ? saved : r)
+                ? prev.map(r => r['RV No'] === rvNo ? saved : r)
                 : [saved]
             );
 
             // Auto-post journal entry: DR Bank / CR AR gross (VAT was declared by
             // the invoice JE; any deposit was already applied to AR by it too).
             autoPostReceiptJournal({
-                rvNo: nextRVNo,
+                rvNo,
                 entryDate: rvDate,
                 amount,
                 paymentMethod,
@@ -240,7 +234,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
                 createdBy: currentUser?.Name || 'system',
             }).catch(err => {
                 console.warn('[QuickPaymentModal] auto-post failed:', err);
-                addToast(`Receipt ${nextRVNo} saved, but its journal entry failed: ${err.message}`, 'error');
+                addToast(`Receipt ${rvNo} saved, but its journal entry failed: ${err.message}`, 'error');
             });
 
             // Auto-complete: this payment settles the full balance, so flip the
@@ -263,19 +257,20 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
 
             addToast(
                 isPartial
-                    ? `Partial payment recorded · ${nextRVNo}`
-                    : `Payment recorded · ${nextRVNo}`,
+                    ? `Partial payment recorded · ${rvNo}`
+                    : `Payment recorded · ${rvNo}`,
                 'success'
             );
             setIsShowing(false);
             setTimeout(() => {
                 onClose();
                 // Quick-link to the full RV view for printing/attachments
-                handleNavigation({ view: 'receipts', action: 'view', id: nextRVNo });
+                handleNavigation({ view: 'receipts', action: 'view', id: rvNo });
             }, 200);
         } catch (err: any) {
             // Revert optimistic on failure
-            setReceipts(prev => prev ? prev.filter(r => r['RV No'] !== nextRVNo) : null);
+            setReceipts(prev => prev ? prev.filter(r => r['RV No'] !== rvNo) : null);
+            await releaseReceiptNoIfUnused(rvNo).catch(() => { /* the number stays used */ });
             addToast(`Failed to record payment: ${err.message}`, 'error');
             setIsSubmitting(false);
         }
@@ -454,9 +449,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
                             </div>
                         )}
                         <div className="text-[11px] text-muted-foreground">
-                            {nextRVNo
-                                ? <>Receipt <span className="font-mono font-semibold text-foreground">{nextRVNo}</span> will be created with status <span className="font-semibold text-foreground">Issued</span>.</>
-                                : 'Reserving the next receipt number…'}
+                            A receipt will be created with status <span className="font-semibold text-foreground">Issued</span>. Its number is assigned when you save.
                         </div>
                     </div>
                 </div>

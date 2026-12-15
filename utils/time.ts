@@ -291,3 +291,13 @@ export function calcDueDate(invDate?: string, paymentTerm?: string): string {
     d.setDate(d.getDate() + days);
     return d.toISOString().slice(0, 10);
 }
+
+/** How long a new quotation stays valid unless changed. */
+export const QUOTE_VALIDITY_DAYS = 7;
+
+/** Default "Validity Date" (yyyy-mm-dd) for a quotation dated `quoteDate` (yyyy-mm-dd, or today). */
+export const defaultQuoteValidity = (quoteDate?: string): string => {
+    const [y, m, d] = /^\d{4}-\d{2}-\d{2}$/.test(quoteDate || '') ? quoteDate!.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()];
+    const end = new Date(y, m - 1, d + QUOTE_VALIDITY_DAYS);
+    return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+};

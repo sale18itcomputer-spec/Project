@@ -1,0 +1,2 @@
+-- Applied to the live database 2026-12-15. Function body: see public.backup_snapshot() (service role only, read-only).
+-- Called by MyMissionControl/scripts/backup/erp-backup.mjs; every backup file also contains this definition.

@@ -9,6 +9,7 @@ import { isPipelineClosed, isRevenueInvoice, pipelineStatusLabel, revenueByBrand
 import { useFilter } from "../../../contexts/FilterContext";
 import DashboardFilterBar from "../components/DashboardFilterBar";
 import PendingWorks from './PendingWorks';
+import ErrorBoundary from '../../common/ErrorBoundary';
 
 import RevenueGrowthChart, { RevenueDataPoint } from '../../charts/analytics/RevenueGrowthChart';
 import PendingDistributionChart, { PendingCounts } from '../../charts/analytics/PendingDistributionChart';
@@ -334,7 +335,7 @@ const AnalyticsDashboard: React.FC = () => {
               </div>
             </div>
           </div>
-          <RevenueGrowthChart data={revenueData} onBarClick={handleRevenueBarClick} />
+          <ErrorBoundary name="Revenue chart"><RevenueGrowthChart data={revenueData} onBarClick={handleRevenueBarClick} /></ErrorBoundary>
         </div>
       </FieldGate>
 
@@ -342,9 +343,9 @@ const AnalyticsDashboard: React.FC = () => {
       <div className="space-y-4">
         <SectionHeader title="Core Analytics" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <PendingDistributionChart data={pendingCounts} />
+          <ErrorBoundary name="Pending chart"><PendingDistributionChart data={pendingCounts} /></ErrorBoundary>
           <FieldGate field="showRevenueData">
-            <AnalyticsTopCustomersChart data={customerData} grandTotal={revenueAllCustomers} onBarClick={handleCustomerClick} />
+            <ErrorBoundary name="Top customers"><AnalyticsTopCustomersChart data={customerData} grandTotal={revenueAllCustomers} onBarClick={handleCustomerClick} /></ErrorBoundary>
           </FieldGate>
         </div>
       </div>
@@ -353,9 +354,9 @@ const AnalyticsDashboard: React.FC = () => {
       <div className="space-y-4">
         <SectionHeader title="Portfolio & Pipelines" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <PipelineStatusChart data={pipelineData} totalProjects={pipelineData.reduce((s, d) => s + d.value, 0)} onSliceClick={handlePipelineClick} />
+          <ErrorBoundary name="Pipeline status"><PipelineStatusChart data={pipelineData} totalProjects={pipelineData.reduce((s, d) => s + d.value, 0)} onSliceClick={handlePipelineClick} /></ErrorBoundary>
           <div style={{ height: '500px' }} className="overflow-hidden rounded-xl">
-            <PendingWorks />
+            <ErrorBoundary name="Pending works"><PendingWorks /></ErrorBoundary>
           </div>
         </div>
       </div>
@@ -365,9 +366,9 @@ const AnalyticsDashboard: React.FC = () => {
         <SectionHeader title="Market Intelligence" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <FieldGate field="showRevenueData">
-            <SalesByBrandChart data={brandData} onSliceClick={handleBrandClick} />
+            <ErrorBoundary name="Sales by brand"><SalesByBrandChart data={brandData} onSliceClick={handleBrandClick} /></ErrorBoundary>
           </FieldGate>
-          <QuoteConversionChart data={conversionData} />
+          <ErrorBoundary name="Quote conversion"><QuoteConversionChart data={conversionData} /></ErrorBoundary>
         </div>
       </div>
     </div>

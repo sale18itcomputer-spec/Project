@@ -8,6 +8,7 @@ import { FilterProvider } from "../../../contexts/FilterContext";
 import AnalyticsDashboard from "./AnalyticsDashboard";
 import ContentSkeleton from "../../common/ContentSkeleton";
 import FinancialKpiRow from "./FinancialKpiRow";
+import ErrorBoundary from "../../common/ErrorBoundary";
 
 import { Briefcase, Building, Users, MessageSquare, ClipboardList, Calendar, Loader2 } from 'lucide-react';
 import { useB2B } from "../../../contexts/B2BContext";
@@ -144,7 +145,7 @@ const Dashboard = () => {
         </StatGroup>
 
         {/* Financial & service KPIs */}
-        <FinancialKpiRow />
+        <ErrorBoundary name="Finance figures"><FinancialKpiRow /></ErrorBoundary>
 
         {/* Analytics section */}
         <Suspense fallback={<ContentSkeleton />}>

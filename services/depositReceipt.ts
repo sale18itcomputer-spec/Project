@@ -6,7 +6,7 @@
  * a second one would book the same money twice (INV2026-00049).
  */
 import { supabase } from '../lib/supabase';
-import { createRecord } from './api';
+import { createRecord, generateReceiptNo, releaseReceiptNoIfUnused } from './api';
 import { Invoice, Receipt } from '../types';
 import { formatToSheetDate } from '../utils/time';
 
@@ -38,10 +38,7 @@ export async function createDepositReceipt(params: {
     if (readError) throw new Error(readError.message);
     if (existing && existing.length > 0) return null;
 
-    const prefix = `OR${new Date().getFullYear()}-`;
-    const { data: seq, error: seqError } = await supabase.rpc('next_document_seq', { p_key: prefix });
-    if (seqError || seq == null) throw new Error(seqError?.message || 'Could not get a receipt number');
-    const rvNo = `${prefix}${String(seq).padStart(5, '0')}`;
+    const rvNo = await generateReceiptNo();
 
     const taxable = invoice['Taxable'];
     const payload = {
@@ -74,5 +71,10 @@ export async function createDepositReceipt(params: {
         }]),
     };
 
-    return await createRecord('Receipts', payload, isB2B) as Receipt;
+    try {
+        return await createRecord('Receipts', payload, isB2B) as Receipt;
+    } catch (err) {
+        await releaseReceiptNoIfUnused(rvNo).catch(() => { /* the number stays used */ });
+        throw err;
+    }
 }

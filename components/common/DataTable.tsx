@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ClipboardList, Download, Replace } from 'lucide-react';
-import ExcelJS from 'exceljs';
 import EmptyState from "./EmptyState";
 import RowContextMenu from "./RowContextMenu";
 import EditableCell from "./EditableCell";
@@ -826,7 +825,7 @@ function DataTable<T extends object>({
     });
 
     // Create workbook and worksheet
-    const workbook = new ExcelJS.Workbook();
+    const workbook = new (await import('exceljs')).default.Workbook();
     const worksheet = workbook.addWorksheet('Data');
 
     // Set columns from headers

@@ -6,7 +6,7 @@ import { useData } from '@/contexts/MiniAppDataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { createRecord, updateRecord } from '@/services/api';
-import { formatToSheetDate, formatToInputDate } from '@/utils/time';
+import { defaultQuoteValidity, formatToSheetDate, formatToInputDate } from '@/utils/time';
 import {
     MobileFormHeader, MobileFormSection, MobileField,
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
@@ -61,7 +61,7 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
             setDoc({
                 ...existingQuotation,
                 'Quote Date': existingQuotation['Quote Date'] ? formatToInputDate(existingQuotation['Quote Date']) : today(),
-                'Validity Date': existingQuotation['Validity Date'] ? formatToInputDate(existingQuotation['Validity Date']) : '',
+                'Validity Date': existingQuotation['Validity Date'] ? formatToInputDate(existingQuotation['Validity Date']) : defaultQuoteValidity(formatToInputDate(existingQuotation['Quote Date'])),
             });
             try {
                 const parsed = typeof existingQuotation.ItemsJSON === 'string'
@@ -78,6 +78,7 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
             setDoc(p => p['Quote No'] ? p : {
                 'Quote No': nextQuoteNo,
                 'Quote Date': today(),
+                'Validity Date': defaultQuoteValidity(),
                 'Status': 'Open',
                 'Currency': 'USD',
                 'Tax Type': 'VAT',
