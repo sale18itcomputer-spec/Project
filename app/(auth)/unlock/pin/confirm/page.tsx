@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Lock, AlertCircle } from 'lucide-react';
-import { PIN_STORAGE_KEY, UNLOCK_STORAGE_KEY, SETUP_PHASE_KEY, TEMP_PIN_KEY, hashPin } from '../../../../../utils/security';
+import { PIN_STORAGE_KEY, UNLOCK_STORAGE_KEY, SETUP_PHASE_KEY, TEMP_PIN_KEY, PASSCODE_SET, hashPin } from '../../../../../utils/security';
 import { PinDots, PinPad } from '../../../../../components/common/PinPad';
 import { useAuth } from '../../../../../contexts/AuthContext';
 import { readRecords, createRecord, updateRecord } from '../../../../../services/api';
@@ -49,9 +49,9 @@ export default function ConfirmPinPage() {
                     const existing = await readRecords<{ UserID: string }>('User_Passcodes');
                     const hasRecord = existing.some(r => r.UserID === currentUser.UserID);
                     if (hasRecord) {
-                        await updateRecord('User_Passcodes', currentUser.UserID, { Passcode: currentPin });
+                        await updateRecord('User_Passcodes', currentUser.UserID, { Passcode: PASSCODE_SET });
                     } else {
-                        await createRecord('User_Passcodes', { UserID: currentUser.UserID, Passcode: currentPin, AutoLockTimeout: '1h' });
+                        await createRecord('User_Passcodes', { UserID: currentUser.UserID, Passcode: PASSCODE_SET, AutoLockTimeout: '1h' });
                     }
                 } catch {
                     // Non-fatal — local PIN still works

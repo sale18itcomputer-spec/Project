@@ -4,6 +4,8 @@ export const AUTOLOCK_STORAGE_KEY = 'limperial_autolock_ms';
 export const SETUP_PHASE_KEY = 'limperial_setup_phase';
 export const OTP_EMAIL_KEY = 'limperial_otp_email';
 export const TEMP_PIN_KEY = 'limperial_temp_pin';
+/** What the server stores for a passcode: only that one exists. The code itself never leaves the device. */
+export const PASSCODE_SET = 'set';
 
 export async function hashPin(pin: string): Promise<string> {
     const msgBuffer = new TextEncoder().encode(pin);

@@ -21,6 +21,14 @@ import { User as UserType, UserPermissions } from '../../../types';
 import { useNavigation } from '../../../contexts/NavigationContext';
 import { getPresetForRole } from '../../../utils/permissions';
 import PermissionsEditor from '../../users/PermissionsEditor';
+import { getSupabaseBrowserClient } from '../../../utils/supabase/client';
+
+/** The admin routes verify who is calling, so send the signed-in user's token. */
+const adminHeaders = async (): Promise<Record<string, string>> => {
+  const { data } = await getSupabaseBrowserClient().auth.getSession();
+  const token = data.session?.access_token;
+  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+};
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 
@@ -223,7 +231,7 @@ const UserManagementDashboard: React.FC = () => {
         if (formData.Email && formData.Password) {
           const res = await fetch('/api/admin/create-user', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: await adminHeaders(),
             body: JSON.stringify({ email: formData.Email, password: formData.Password }),
           });
           if (!res.ok) {
@@ -257,7 +265,7 @@ const UserManagementDashboard: React.FC = () => {
     try {
       const res = await fetch('/api/admin/update-user-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await adminHeaders(),
         body: JSON.stringify({ email: isSettingPassword.Email, password: newPassword }),
       });
       const body = await res.json();

@@ -9,7 +9,7 @@ import { Label } from "../ui/label";
 import { useAuth } from "../../contexts/AuthContext";
 import { readRecords, createRecord, updateRecord, deleteRecord } from "../../services/api";
 import Spinner from "../common/Spinner";
-import { PIN_STORAGE_KEY, UNLOCK_STORAGE_KEY, hashPin } from "../../utils/security";
+import { PIN_STORAGE_KEY, UNLOCK_STORAGE_KEY, PASSCODE_SET, hashPin } from "../../utils/security";
 import { Z } from '../../lib/zIndex';
 
 interface UserPasscode {
@@ -88,9 +88,9 @@ const SecurityModal: React.FC = () => {
         try {
             setIsLoading(true);
             if (currentRecord) {
-                await updateRecord('User_Passcodes', currentUser.UserID, { Passcode: passcode });
+                await updateRecord('User_Passcodes', currentUser.UserID, { Passcode: PASSCODE_SET });
             } else {
-                await createRecord('User_Passcodes', { UserID: currentUser.UserID, Passcode: passcode, AutoLockTimeout: '1h' });
+                await createRecord('User_Passcodes', { UserID: currentUser.UserID, Passcode: PASSCODE_SET, AutoLockTimeout: '1h' });
             }
 
             // Keep localStorage in sync so the unlock screen uses the new PIN immediately
