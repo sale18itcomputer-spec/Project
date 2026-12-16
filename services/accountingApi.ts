@@ -747,24 +747,48 @@ export const normalizeBrand = (raw: string): string => {
     return match ?? raw.trim();
 };
 
-/** Auto-create a journal entry for a received customer deposit.
- *  DR Bank (per payment method)  (deposit cash received)
- *  CR Customer Deposit 25000     (full VAT-inclusive deposit — liability until
- *                                 the settling receipt applies it: DR 25000 / CR AR)
- *
- *  NO VAT line: VAT is declared in full by the invoice JE. The 25000 balance is
- *  cleared by the invoice JE's deposit-application lines (DR 25000 / CR 11900).
- *
- *  Idempotent: no-op if a deposit_receipt JE already exists for this invNo.
- */
-export const autoPostDepositReceiptJournal = async (params: {
+export interface DepositEntryParams {
     invNo: string;
     depositAmount: number;
     entryDate: string;
     createdBy: string;
     /** Payment method used for the deposit — defaults to Bank Transfer (11100) */
     paymentMethod?: string;
-}): Promise<boolean> => {
+}
+
+/** The journal entry for a received customer deposit, without its number.
+ *  DR Bank (per payment method)  (deposit cash received)
+ *  CR Customer Deposit 25000     (full VAT-inclusive deposit — liability until
+ *                                 the settling receipt applies it: DR 25000 / CR AR)
+ *
+ *  NO VAT line: VAT is declared in full by the invoice JE. The 25000 balance is
+ *  cleared by the invoice JE's deposit-application lines (DR 25000 / CR 11900).
+ */
+export const buildDepositEntry = (params: DepositEntryParams) => {
+    // Deposit was already received in cash — debit the bank account, not AR.
+    // COA 25000 carries the full VAT-inclusive deposit as a liability until
+    // it is applied at final payment time.
+    const bankAccount = PAYMENT_METHOD_TO_ACCOUNT[params.paymentMethod ?? 'Bank Transfer'] ?? '11100';
+    const lines: Omit<JournalEntryLine, 'id' | 'journal_entry_id' | 'created_at'>[] = [
+        { account_number: bankAccount, description: `Deposit received — ${params.invNo}`, debit: params.depositAmount, credit: 0 },
+        { account_number: '25000',     description: `Customer Deposit — ${params.invNo}`, debit: 0, credit: params.depositAmount },
+    ];
+
+    return {
+        header: {
+            entry_date:   params.entryDate,
+            description:  `Deposit Receipt — ${params.invNo}`,
+            reference:    params.invNo,
+            created_by:   params.createdBy,
+            is_posted:    true,
+            source:       'deposit_receipt',
+        },
+        lines,
+    };
+};
+
+/** Posts buildDepositEntry. Idempotent: no-op if a deposit_receipt JE already exists for this invNo. */
+export const autoPostDepositReceiptJournal = async (params: DepositEntryParams): Promise<boolean> => {
     if (params.depositAmount <= 0.005) return false;
 
     const { data: existing } = await supabase
@@ -775,44 +799,12 @@ export const autoPostDepositReceiptJournal = async (params: {
         .maybeSingle();
     if (existing) return false;
 
-    // Deposit was already received in cash — debit the bank account, not AR.
-    // COA 25000 carries the full VAT-inclusive deposit as a liability until
-    // it is applied at final payment time.
-    const bankAccount = PAYMENT_METHOD_TO_ACCOUNT[params.paymentMethod ?? 'Bank Transfer'] ?? '11100';
-    const entryNumber = await getNextEntryNumber();
-    const lines: Omit<JournalEntryLine, 'id' | 'journal_entry_id' | 'created_at'>[] = [
-        { account_number: bankAccount, description: `Deposit received — ${params.invNo}`, debit: params.depositAmount, credit: 0 },
-        { account_number: '25000',     description: `Customer Deposit — ${params.invNo}`, debit: 0, credit: params.depositAmount },
-    ];
-
-    await createJournalEntry(
-        {
-            entry_number: entryNumber,
-            entry_date:   params.entryDate,
-            description:  `Deposit Receipt — ${params.invNo}`,
-            reference:    params.invNo,
-            created_by:   params.createdBy,
-            is_posted:    true,
-            source:       'deposit_receipt',
-        },
-        lines,
-    );
+    const entry = buildDepositEntry(params);
+    await createJournalEntry({ entry_number: await getNextEntryNumber(), ...entry.header }, entry.lines);
     return true;
 };
 
-/** Auto-create a journal entry for a saved invoice.
- *  DR Accounts Receivable 11900 (full grand total)
- *  DR Customer Deposit 25000 / CR AR 11900 (deposit application — consumes the
- *     liability booked by autoPostDepositReceiptJournal, so GL AR matches the
- *     Collection outstanding: Amount − Deposit − Paid)
- *  CR Income 40xxx per brand (unmapped brands → 40600 Other Accessories, never the 40000 parent)
- *  CR VAT Output 23000 (full invoice VAT — the single point where VAT is declared)
- *  DR/CR COGS + Inventory per costItems
- *
- *  Pass brandAmounts for a per-brand revenue breakdown; omit for a single
- *  line against the 40600 Other Accessories account.
- */
-export const autoPostInvoiceJournal = async (params: {
+export interface InvoiceEntryParams {
     invNo: string;
     entryDate: string;
     grandTotal: number;
@@ -829,36 +821,21 @@ export const autoPostInvoiceJournal = async (params: {
     costItems?: { brand: string; qty: number; unit_price: number; cogsBrand?: string; label?: string }[];
     /** VAT-inclusive deposit already received — applied against AR (DR 25000 / CR 11900) */
     depositAmount?: number;
-}): Promise<boolean> => {
-    // Idempotent: skip if an auto-entry for this invoice already exists — but
-    // ONLY if its AR total actually matches this invoice. A reference that's
-    // been mislabeled onto the wrong invoice (or reused/corrupted some other
-    // way) must not silently look like "already posted", or the real sale
-    // never gets a JE at all while appearing fully reconciled (see
-    // INV2026-00002, where JE-2059 actually belonged to a different $1,230
-    // invoice but its stale reference blocked this $33,600 sale from ever
-    // posting). A mismatch throws instead of failing silently so it surfaces
-    // as a visible error, not a permanent gap discovered later on the Balance Sheet.
-    const { data: existing } = await supabase
-        .from('journal_entries')
-        .select('id, entry_number')
-        .eq('reference', params.invNo)
-        .eq('source', 'invoice')
-        .maybeSingle();
-    if (existing) {
-        const { data: arLines } = await supabase
-            .from('journal_entry_lines')
-            .select('debit, credit')
-            .eq('journal_entry_id', existing.id)
-            .eq('account_number', '11900');
-        const arNet = (arLines ?? []).reduce((s, l) => s + (Number(l.debit) || 0) - (Number(l.credit) || 0), 0);
-        if (Math.abs(arNet - params.grandTotal) <= 1) return false; // genuinely already posted — safe to skip
-        throw new Error(
-            `${existing.entry_number} already references ${params.invNo} but its AR total ($${arNet.toFixed(2)}) doesn't match this invoice's total ($${params.grandTotal.toFixed(2)}). This looks like a mislabeled or reused reference, not a real duplicate — refusing to silently skip. Fix ${existing.entry_number}'s reference before re-saving this invoice.`
-        );
-    }
+}
 
-    const entryNumber = await getNextEntryNumber();
+/** The journal entry of an invoice, without its number.
+ *  DR Accounts Receivable 11900 (full grand total)
+ *  DR Customer Deposit 25000 / CR AR 11900 (deposit application — consumes the
+ *     liability booked by autoPostDepositReceiptJournal, so GL AR matches the
+ *     Collection outstanding: Amount − Deposit − Paid)
+ *  CR Income 40xxx per brand (unmapped brands → 40600 Other Accessories, never the 40000 parent)
+ *  CR VAT Output 23000 (full invoice VAT — the single point where VAT is declared)
+ *  DR/CR COGS + Inventory per costItems
+ *
+ *  Pass brandAmounts for a per-brand revenue breakdown; omit for a single
+ *  line against the 40600 Other Accessories account.
+ */
+export const buildInvoiceEntry = (params: InvoiceEntryParams) => {
     const cashback = params.cashbackTotal && params.cashbackTotal < 0 ? Math.abs(params.cashbackTotal) : 0;
     // grossSubtotal = revenue before cashback deduction; grandTotal already has cashback applied
     const grossSubtotal = params.grandTotal - params.taxAmount + cashback;
@@ -965,9 +942,8 @@ export const autoPostInvoiceJournal = async (params: {
         }
     }
 
-    await createJournalEntry(
-        {
-            entry_number: entryNumber,
+    return {
+        header: {
             entry_date: params.entryDate,
             description: `Auto: Invoice ${params.invNo}`,
             reference: params.invNo,
@@ -976,7 +952,41 @@ export const autoPostInvoiceJournal = async (params: {
             source: 'invoice',
         },
         lines,
-    );
+    };
+};
+
+/** Posts buildInvoiceEntry, unless this invoice already has its entry. */
+export const autoPostInvoiceJournal = async (params: InvoiceEntryParams): Promise<boolean> => {
+    // Idempotent: skip if an auto-entry for this invoice already exists — but
+    // ONLY if its AR total actually matches this invoice. A reference that's
+    // been mislabeled onto the wrong invoice (or reused/corrupted some other
+    // way) must not silently look like "already posted", or the real sale
+    // never gets a JE at all while appearing fully reconciled (see
+    // INV2026-00002, where JE-2059 actually belonged to a different $1,230
+    // invoice but its stale reference blocked this $33,600 sale from ever
+    // posting). A mismatch throws instead of failing silently so it surfaces
+    // as a visible error, not a permanent gap discovered later on the Balance Sheet.
+    const { data: existing } = await supabase
+        .from('journal_entries')
+        .select('id, entry_number')
+        .eq('reference', params.invNo)
+        .eq('source', 'invoice')
+        .maybeSingle();
+    if (existing) {
+        const { data: arLines } = await supabase
+            .from('journal_entry_lines')
+            .select('debit, credit')
+            .eq('journal_entry_id', existing.id)
+            .eq('account_number', '11900');
+        const arNet = (arLines ?? []).reduce((s, l) => s + (Number(l.debit) || 0) - (Number(l.credit) || 0), 0);
+        if (Math.abs(arNet - params.grandTotal) <= 1) return false; // genuinely already posted — safe to skip
+        throw new Error(
+            `${existing.entry_number} already references ${params.invNo} but its AR total ($${arNet.toFixed(2)}) doesn't match this invoice's total ($${params.grandTotal.toFixed(2)}). This looks like a mislabeled or reused reference, not a real duplicate — refusing to silently skip. Fix ${existing.entry_number}'s reference before re-saving this invoice.`
+        );
+    }
+
+    const entry = buildInvoiceEntry(params);
+    await createJournalEntry({ entry_number: await getNextEntryNumber(), ...entry.header }, entry.lines);
     return true;
 };
 

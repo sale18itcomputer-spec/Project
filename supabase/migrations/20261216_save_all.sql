@@ -23,7 +23,7 @@ CREATE OR REPLACE FUNCTION public.save_log_add(p_key uuid, p_about text, p_numbe
 CREATE OR REPLACE FUNCTION public.save_all(p_key uuid, p_about text, p_steps jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $f$
 DECLARE
   allowed constant text[] := ARRAY['invoices','b2b_invoices','receipts','b2b_receipts','inventory','serial_numbers','service_tickets','delivery_orders','b2b_delivery_orders',
-    'sale_orders','b2b_sale_orders','purchase_orders','purchase_order_items','bills','bill_lines','journal_entries'];
+    'sale_orders','b2b_sale_orders','purchase_orders','purchase_order_items','bills','bill_lines','journal_entries','stock_moves'];
   before jsonb; step jsonb; tbl text; k text; v jsonb; n int; want int; number text;
   numbers jsonb := '{}'; saved jsonb := '{}'; rec jsonb; cols text; cond text; owed numeric; entry journal_entries;
 BEGIN

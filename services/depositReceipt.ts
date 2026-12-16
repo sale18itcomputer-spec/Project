@@ -12,7 +12,7 @@ import { formatToSheetDate } from '../utils/time';
 
 export const DEPOSIT_RECEIPT_TYPE = 'deposit';
 
-export async function createDepositReceipt(params: {
+export interface DepositReceiptParams {
     invoice: Partial<Invoice> & { [key: string]: any };
     invNo: string;
     amount: number;
@@ -22,8 +22,44 @@ export async function createDepositReceipt(params: {
     /** yyyy-mm-dd; the same date as the deposit journal entry. */
     date: string;
     paymentMethod?: string;
-}): Promise<Receipt | null> {
-    const { invoice, invNo, amount, isB2B } = params;
+}
+
+/** The receipt of a deposit, without its number. */
+export function buildDepositReceipt(p: DepositReceiptParams): Partial<Receipt> {
+    const { invoice } = p;
+    const taxable = invoice['Taxable'];
+    return {
+        'RV Date': formatToSheetDate(p.date),
+        'Inv No': p.invNo,
+        'SO No': invoice['SO No'] || null,
+        'Company Name': invoice['Company Name'],
+        'Company Address': invoice['Company Address'] || '',
+        'Contact Name': invoice['Contact Name'] || '',
+        'Phone Number': invoice['Phone Number'] || '',
+        'Email': invoice['Email'] || '',
+        'Amount': p.amount,
+        'Currency': invoice['Currency'] || 'USD',
+        'Payment Method': (p.paymentMethod || 'Bank Transfer') as Receipt['Payment Method'],
+        'Tax Type': taxable === 'Commercial Invoice' ? 'Commercial Invoice' : taxable === 'VAT' ? 'VAT' : 'NON-VAT',
+        'Status': 'Issued',
+        'Payment Term': invoice['Payment Term'] || '',
+        'Tin No': invoice['Tin No'] || '',
+        'Prepared By': p.createdBy,
+        'Prepared By Position': p.preparedByPosition || '',
+        'Approved By': '',
+        'Approved By Position': '',
+        'Remark': `Deposit for Invoice ${p.invNo}`,
+        'Created By': p.createdBy,
+        'receipt_type': DEPOSIT_RECEIPT_TYPE,
+        'ItemsJSON': JSON.stringify([{
+            id: `dep-${Date.now()}`, no: 1, itemCode: '', modelName: 'Deposit',
+            description: `Deposit for Invoice ${p.invNo}`, qty: 1, unitPrice: p.amount, amount: p.amount,
+        }]),
+    };
+}
+
+export async function createDepositReceipt(params: DepositReceiptParams): Promise<Receipt | null> {
+    const { invNo, amount, isB2B } = params;
     if (!(amount > 0.005)) return null;
 
     // Idempotent: re-saving or re-issuing must not receipt the same deposit twice.
@@ -40,37 +76,7 @@ export async function createDepositReceipt(params: {
 
     const rvNo = await generateReceiptNo();
 
-    const taxable = invoice['Taxable'];
-    const payload = {
-        'RV No': rvNo,
-        'RV Date': formatToSheetDate(params.date),
-        'Inv No': invNo,
-        'SO No': invoice['SO No'] || null,
-        'Company Name': invoice['Company Name'],
-        'Company Address': invoice['Company Address'] || '',
-        'Contact Name': invoice['Contact Name'] || '',
-        'Phone Number': invoice['Phone Number'] || '',
-        'Email': invoice['Email'] || '',
-        'Amount': amount,
-        'Currency': invoice['Currency'] || 'USD',
-        'Payment Method': params.paymentMethod || 'Bank Transfer',
-        'Tax Type': taxable === 'Commercial Invoice' ? 'Commercial Invoice' : taxable === 'VAT' ? 'VAT' : 'NON-VAT',
-        'Status': 'Issued',
-        'Payment Term': invoice['Payment Term'] || '',
-        'Tin No': invoice['Tin No'] || '',
-        'Prepared By': params.createdBy,
-        'Prepared By Position': params.preparedByPosition || '',
-        'Approved By': '',
-        'Approved By Position': '',
-        'Remark': `Deposit for Invoice ${invNo}`,
-        'Created By': params.createdBy,
-        'receipt_type': DEPOSIT_RECEIPT_TYPE,
-        'ItemsJSON': JSON.stringify([{
-            id: `dep-${Date.now()}`, no: 1, itemCode: '', modelName: 'Deposit',
-            description: `Deposit for Invoice ${invNo}`, qty: 1, unitPrice: amount, amount,
-        }]),
-    };
-
+    const payload = { 'RV No': rvNo, ...buildDepositReceipt(params) };
     try {
         return await createRecord('Receipts', payload, isB2B) as Receipt;
     } catch (err) {

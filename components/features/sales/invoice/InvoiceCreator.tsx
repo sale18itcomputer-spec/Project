@@ -6,14 +6,13 @@ import { Invoice, SaleOrder, ServiceTicket } from "../../../../types";
 import { useData } from "../../../../contexts/DataContext";
 import { useB2B } from "../../../../contexts/B2BContext";
 import { useAuth } from "../../../../contexts/AuthContext";
-import { createRecord, updateRecord, uploadFile, generateInvNo, generateServiceInvNo, peekInvNo, peekServiceInvNo, releaseInvNoIfUnused } from "../../../../services/api";
-import { reconcileIssuedInvoiceEdit, reserveInvoiceSerials } from "../../../../services/reconcileInvoiceEdit";
+import { updateRecord, uploadFile, peekInvNo, peekServiceInvNo } from "../../../../services/api";
+import { reconcileIssuedInvoiceEdit } from "../../../../services/reconcileInvoiceEdit";
 import { usePeriodLock } from "../../../../hooks/usePeriodLock";
 import { isServiceInvoice, SERVICE_REMARK_PREFIX, SERVICE_REMARK_PLAIN } from "../../../../utils/serviceInvoice";
-import { autoPostInvoiceJournal, autoPostDepositReceiptJournal, normalizeBrand } from "../../../../services/accountingApi";
-import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage, taxTypeOrFilter, wantTaxTypeFor } from "../../../../services/inventoryApi";
-import { supabase } from "../../../../lib/supabase";
-import { createDepositReceipt } from "../../../../services/depositReceipt";
+import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage } from "../../../../services/inventoryApi";
+import { issueInvoice } from "../../../../services/issueInvoice";
+import { newTicket } from "../../../../services/saveAll";
 import { formatToSheetDate, formatToInputDate, calcDueDate, dueDateForTerm } from "../../../../utils/time";
 import { friendlyDbError, hasLineItemContent } from "../../../../utils/formatters";
 import PrintableInvoice from "../../../pdf/PrintableInvoice";
@@ -42,8 +41,7 @@ import { LineItem, BuildComponent } from "./types";
 import { InvoicePreview } from "./InvoicePreview";
 import { InvoiceForm } from "./InvoiceForm";
 import { carryTaxType } from "../../../../lib/docTaxType";
-import { findSerialProblem, parseSerials, type SerialLine } from '@/utils/serials';
-import { takeStock } from '@/services/stock';
+import { findSerialProblem, type SerialLine } from '@/utils/serials';
 
 
 
@@ -69,7 +67,7 @@ const getCurrencySymbol = (currency?: 'USD' | 'KHR'): string => {
 
 const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice, initialData }) => {
     const { isB2B } = useB2B();
-    const { invoices, setInvoices, companies, contacts, saleOrders, pricelist, serviceTickets, fetchModule, refetchModule, setSerialNumbers } = useData();
+    const { invoices, setInvoices, companies, contacts, saleOrders, pricelist, serviceTickets, fetchModule, refetchModule } = useData();
     const { currentUser } = useAuth();
     const { addToast } = useToast();
 
@@ -567,6 +565,9 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
     // Returns true once the invoice is actually persisted, false on any abort/
     // failure — so a caller (the SO auto-save effect) can tell a silent-looking
     // return apart from a real save, instead of just firing-and-forgetting.
+    // Kept until this window is closed, so pressing Save again cannot create the invoice twice.
+    const ticket = useRef(newTicket());
+
     const handleSave = async (): Promise<boolean> => {
         if (!invoice['Inv No'] || !invoice['Company Name']) {
             addToast('Please fill in Invoice No. and Company Name', 'error');
@@ -617,12 +618,6 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 return isNaN(n) ? null : n;
             };
 
-            const addMonths = (dateStr: string, months: number): string => {
-                const d = new Date(dateStr + 'T00:00:00');
-                d.setMonth(d.getMonth() + months);
-                return d.toISOString().slice(0, 10);
-            };
-
             const payload = {
                 ...invoice,
                 'SO No': invoice['SO No'] || null,
@@ -658,16 +653,6 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
             // re-saving an already-issued invoice doesn't deduct twice.
             const wasDraft = !existingInvoice || existingInvoice['Status'] === 'Draft';
             const isNowIssued = invoice['Status'] !== 'Draft';
-            let deductedInventory = false;
-            let syncedSerials = false;
-
-            // Sum cashback/promo deductions (negative amounts) for 14400 DR line
-
-            // Sum cashback/promo deductions (negative amounts) for 14400 DR line
-            const cashbackTotal = items
-                .filter(item => item.isPromotion)
-                .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-
             // Stock guard (HARD RULE, all roles): an invoice may only be issued against stock.
             // Issuing recognises the sale (revenue + COGS) and deducts inventory, so every stocked
             // line must already be in inventory, i.e. its purchase order converted to stock.
@@ -708,297 +693,37 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 }
             }
 
-            // Mint the AUTHORITATIVE invoice number now, from the FINAL taxable
-            // type. The number shown while editing was a non-consuming peek, so
-            // this is the single point a real number is consumed — guaranteeing
-            // the prefix matches the invoice's actual VAT status (no more Non-VAT
-            // invoices with a "TI" number) and no gaps from abandoned drafts.
-            // Placed after all validation/confirms so a cancelled save burns none.
-            const finalInvNo = existingInvoice
-                ? (invoice['Inv No'] as string)
-                : (isService ? await generateServiceInvNo() : await generateInvNo(invoice['Taxable'] || 'NON-VAT'));
-            payload['Inv No'] = finalInvNo;
-
-            if (existingInvoice) {
-                await updateRecord('Invoices', existingInvoice['Inv No'], payload);
-                setInvoices(current => current ? current.map(inv => inv['Inv No'] === invoice['Inv No'] ? (payload as unknown as Invoice) : inv) : [payload as unknown as Invoice]);
+            let finalInvNo: string;
+            if (wasDraft) {
+                // Number, invoice, stock, serials, deposit and journal entry: all saved together or
+                // not at all (services/issueInvoice.ts). The number is given out by that save, so
+                // neither an abandoned form nor a failed save leaves a gap.
+                const saved = await issueInvoice({
+                    ticket: ticket.current,
+                    row: payload,
+                    items,
+                    draft: existingInvoice ?? null,
+                    isService,
+                    isB2B,
+                    date: invoice['Inv Date'] || getTodayDateString(),
+                    totals,
+                    brandByCode: new Map((pricelist ?? []).map(p => [p['Code'], p['Brand']])),
+                    createdBy: currentUser?.Name || 'system',
+                });
+                finalInvNo = saved.invNo;
+                if (existingInvoice) ticket.current = newTicket(); // a draft can be saved again from this window
+                payload['Inv No'] = finalInvNo;
+                setInvoices(current => [payload as unknown as Invoice, ...(current ?? []).filter(inv => inv['Inv No'] !== finalInvNo)]);
+                setInvoice(prev => ({ ...prev, 'Inv No': finalInvNo })); // success screen, PDF, title
+                if (saved.stockChanged) refetchModule('Inventory');
+                if (saved.serialsChanged) refetchModule('Serial Numbers');
+                if (isNowIssued && Number(invoice['Deposit']) > 0) refetchModule('Receipts');
+                if (saved.depositReceipt) addToast(`Deposit receipt ${saved.depositReceipt['RV No']} created`, 'success');
             } else {
-                try {
-                    await createRecord('Invoices', payload);
-                } catch (insErr) {
-                    // generateInvNo already consumed finalInvNo above; the row did
-                    // NOT persist, so release the number instead of leaving a
-                    // permanent gap in the invoice sequence (mint-before-persist).
-                    // Best-effort — never let a release error mask the real failure.
-                    await releaseInvNoIfUnused(finalInvNo).catch(() => {});
-                    throw insErr;
-                }
-                setInvoices(current => current ? [payload as unknown as Invoice, ...current] : [payload as unknown as Invoice]);
-                // Reflect the minted number in form state (success screen, PDF, title).
-                setInvoice(prev => ({ ...prev, 'Inv No': finalInvNo }));
-            }
-
-            if (wasDraft && isNowIssued) {
-                // For each line item, find the matching in-stock inventory lot
-                // (oldest first / FIFO) and deduct its qty. Prefer an exact match
-                // on inventory.code, falling back to a fuzzy model_name match for
-                // legacy rows. Also sync any captured serial number(s) into the
-                // serial_numbers table, linked to the matched inventory row, so
-                // warranty tracking stays in sync with what's sold. Non-fatal:
-                // if nothing matches / nothing to sync, skip silently.
-                const brandMap = new Map((pricelist ?? []).map(p => [p['Code'], p['Brand']]));
-                const warrantyStart = invoice['Inv Date'] || getTodayDateString();
-
-                const costItems: { brand: string; qty: number; unit_price: number; cogsBrand?: string; label?: string }[] = [];
-                const brandTotals: Record<string, number> = {};
-                const conflictSerials: { serial: string; soNo: string }[] = [];
-
-                // Takes the units out of stock: from the purchase each serial came in, then from the
-                // oldest purchase onward, as many purchases as it needs (services/stock.ts). Only
-                // stock of the document's tax type (or unclassified): the pre-flight check above
-                // already blocked the impossible cases.
-                const wantTax = wantTaxTypeFor(invoice['Taxable']);
-                const takeUnits = async (code: string | undefined, model: string | undefined, qty: number, serials: string[]) => {
-                    const taken = await takeStock({ docNo: finalInvNo, code, model, qty, serials, taxFilter: taxTypeOrFilter(wantTax), by: currentUser?.Name });
-                    if (!taken.takes.length) return null;
-                    deductedInventory = true;
-                    return { ...taken, brand: taken.takes.find(t => t.brand)?.brand ?? null };
-                };
-
-                // Collect sold-serial writes during the item loop, then flush them in
-                // ONE batched pass after the loop (see the flush block below). A
-                // per-serial SELECT+UPDATE round-trip here froze the save once
-                // "Select all" could add hundreds of serials at once.
-                const serialOps: { sn: string; brand: string; modelName: string; description: string; inventoryId: string | null; warrantyMonths: number }[] = [];
-                const syncSerial = (sn: string, opts: { brand: string; modelName: string; description: string; inventoryId: string | null; warrantyMonths: number }) => {
-                    serialOps.push({ sn, ...opts });
-                };
-
-                try {
-                    for (const item of items) {
-                        if (item.isPromotion) continue;
-
-                        // PC Build: revenue recognises as ONE line under the 'PC Build'
-                        // brand (routes to 40900), but each component is relieved from
-                        // its OWN real inventory account and keeps its own warranty —
-                        // components were purchased and serialed individually via PO.
-                        if (item.isPCBuild) {
-                            const buildTotal = Number(item.amount) || 0;
-                            if (buildTotal > 0) {
-                                brandTotals['PC Build'] = (brandTotals['PC Build'] ?? 0) + buildTotal;
-                            }
-                            for (const comp of item.buildComponents || []) {
-                                const compQty = Number(comp.qty) || 0;
-                                if (compQty <= 0) continue;
-                                const code  = comp.itemCode?.trim();
-                                const model = comp.modelName?.trim();
-
-                                const serials = parseSerials(comp.serialNumber);
-                                const matched = (code || model) ? await takeUnits(code, model, compQty, serials) : null;
-                                const resolvedBrand = normalizeBrand((code && brandMap.get(code)) || matched?.brand || comp.brand || 'Other Accessories');
-                                // Any component that actually left stock is journalled, even at $0 cost.
-                                for (const t of matched?.takes ?? []) {
-                                    costItems.push({ brand: resolvedBrand, qty: t.qty, unit_price: t.unitCost, cogsBrand: 'PC Build', label: code || model || comp.modelName });
-                                }
-
-                                for (const sn of serials) {
-                                    await syncSerial(sn, {
-                                        brand: (code && brandMap.get(code)) || matched?.brand || comp.brand || '',
-                                        modelName: comp.modelName || '',
-                                        description: item.description || '',
-                                        inventoryId: matched?.lotOfSerial.get(sn) ?? null,
-                                        warrantyMonths: comp.warrantyMonths ?? 12,
-                                    });
-                                }
-                            }
-                            continue;
-                        }
-
-                        const qty = Number(item.qty) || 0;
-                        if (qty <= 0) continue;
-                        const code  = item.itemCode?.trim();
-                        const model = item.modelName?.trim();
-
-                        // Service lines never come from inventory — route revenue to
-                        // Service Income and, if a vendor cost was entered (job was
-                        // outsourced), book it as COGS against Accounts Payable
-                        // instead of matching against product stock. Serial-number
-                        // syncing below still runs unchanged (a repaired device may
-                        // carry a serial the user wants logged against the ticket).
-                        const serials = parseSerials(item.serialNumber);
-                        const matched = (!isService && (code || model)) ? await takeUnits(code, model, qty, serials) : null;
-
-                        if (isService) {
-                            brandTotals['Service'] = (brandTotals['Service'] ?? 0) + (Number(item.amount) || 0);
-                            const vendorCost = Number(item.vendorCost) || 0;
-                            if (vendorCost > 0) {
-                                costItems.push({ brand: 'Service', qty: 1, unit_price: vendorCost, cogsBrand: 'Service' });
-                            }
-                        } else if (matched) {
-                            // Brand resolved with inventory fallback — used for BOTH COGS and revenue
-                            const resolvedBrand = normalizeBrand((code && brandMap.get(code)) || matched.brand || 'Other Accessories');
-                            // Free / zero-cost stock still leaves inventory, so it is journalled too (at $0.00).
-                            for (const t of matched.takes) costItems.push({ brand: resolvedBrand, qty: t.qty, unit_price: t.unitCost, label: code || model });
-                            // Accumulate revenue total under same brand as COGS
-                            brandTotals[resolvedBrand] = (brandTotals[resolvedBrand] ?? 0) + (Number(item.amount) || 0);
-                        } else if (code || model) {
-                            // No inventory match — use pricelist brand only (no inventory fallback available)
-                            const plBrand = normalizeBrand((code && brandMap.get(code)) || 'Other Accessories');
-                            brandTotals[plBrand] = (brandTotals[plBrand] ?? 0) + (Number(item.amount) || 0);
-                        } else {
-                            // No code/model — fall through as Other Accessories revenue
-                            brandTotals['Other Accessories'] = (brandTotals['Other Accessories'] ?? 0) + (Number(item.amount) || 0);
-                        }
-
-                        for (const sn of serials) {
-                            await syncSerial(sn, {
-                                brand: (code && brandMap.get(code)) || matched?.brand || '',
-                                modelName: item.modelName || '',
-                                description: item.description || '',
-                                inventoryId: matched?.lotOfSerial.get(sn) ?? null,
-                                warrantyMonths: matched?.takes.find(t => t.lotId === matched.lotOfSerial.get(sn))?.warrantyMonths ?? 12,
-                            });
-                        }
-                    }
-                    // Flush all queued serials in ONE batched pass: a single classify
-                    // read, then grouped .in() writes. Preserves inventory_id linkage,
-                    // the "already sold to another SO" conflict guard, and any real
-                    // warranty term already recorded at PO intake.
-                    if (serialOps.length > 0) {
-                        const chunkSer = <X,>(a: X[], n: number): X[][] => { const o: X[][] = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
-                        const soNo = invoice['SO No'] || '';
-                        const opBySn = new Map(serialOps.map(o => [o.sn, o]));
-                        const allSns = [...opBySn.keys()];
-                        const existRows: any[] = [];
-                        for (const b of chunkSer(allSns, 150)) {
-                            const { data } = await supabase.from('serial_numbers')
-                                .select('id, serial_number, stock_status, so_no, warranty_period_months').in('serial_number', b);
-                            if (data) existRows.push(...data);
-                        }
-                        const exBySn = new Map(existRows.map((r: any) => [r.serial_number, r]));
-                        const updGroups = new Map<string, { patch: any; ids: string[] }>();
-                        const insRows: any[] = [];
-                        for (const sn of allSns) {
-                            const op = opBySn.get(sn)!;
-                            const ex = exBySn.get(sn);
-                            // Never reassign a unit already Sold to a different SO.
-                            if (ex && ex.stock_status === 'Sold' && ex.so_no && ex.so_no !== soNo) {
-                                conflictSerials.push({ serial: sn, soNo: ex.so_no });
-                                continue;
-                            }
-                            if (ex) {
-                                // Keep a real warranty term already on file; group identical
-                                // patches so hundreds of rows collapse into a few writes.
-                                const months = ex.warranty_period_months ?? op.warrantyMonths;
-                                const key = `${op.brand}|${op.modelName}|${op.description}|${op.inventoryId ?? ''}|${months}`;
-                                if (!updGroups.has(key)) updGroups.set(key, {
-                                    patch: {
-                                        brand: op.brand, model_name: op.modelName, description: op.description, inventory_id: op.inventoryId,
-                                        so_no: soNo, company_name: invoice['Company Name'] || '', contact_name: invoice['Contact Name'] || '',
-                                        warranty_start_date: warrantyStart, warranty_period_months: months, warranty_end_date: addMonths(warrantyStart, months),
-                                        status: 'Active', stock_status: 'Sold',
-                                    },
-                                    ids: [],
-                                });
-                                updGroups.get(key)!.ids.push(ex.id);
-                            } else {
-                                insRows.push({
-                                    serial_number: sn, brand: op.brand, model_name: op.modelName, description: op.description, inventory_id: op.inventoryId,
-                                    so_no: soNo, company_name: invoice['Company Name'] || '', contact_name: invoice['Contact Name'] || '',
-                                    warranty_start_date: warrantyStart, warranty_period_months: op.warrantyMonths, warranty_end_date: addMonths(warrantyStart, op.warrantyMonths),
-                                    status: 'Active', stock_status: 'Sold', created_by: currentUser?.Name || '',
-                                });
-                            }
-                        }
-                        const changed: any[] = [];
-                        for (const { patch, ids } of updGroups.values())
-                            for (const b of chunkSer(ids, 150)) {
-                                const { data } = await supabase.from('serial_numbers').update(patch).in('id', b).select();
-                                if (data) changed.push(...data);
-                            }
-                        for (const b of chunkSer(insRows, 150)) {
-                            const { data } = await supabase.from('serial_numbers').insert(b).select();
-                            if (data) changed.push(...data);
-                        }
-                        if (changed.length > 0) {
-                            syncedSerials = true;
-                            setSerialNumbers(prev => {
-                                const m = new Map((prev ?? []).map((s: any) => [s.id, s]));
-                                for (const r of changed) m.set(r.id, r);
-                                return [...m.values()];
-                            });
-                        }
-                    }
-                } catch (invErr: any) {
-                    console.warn('[InvoiceCreator] inventory/serial sync failed:', invErr.message);
-                    addToast(`Invoice ${finalInvNo} is saved, but its stock was not fully deducted: ${invErr.message}`, 'error');
-                }
-
-                if (conflictSerials.length > 0) {
-                    const list = conflictSerials.map(c => `${c.serial} (sold on ${c.soNo})`).join(', ');
-                    addToast(`Skipped already-sold serial number(s): ${list}`, 'error');
-                }
-
-                // Auto-post deposit receipt JE first (DR Bank / CR 25000) so COA
-                // 25000 holds the credit before the invoice JE applies it to AR.
-                const depositAmt = toNum(invoice['Deposit']);
-                // MUST be awaited: both journals take "max entry number + 1", so running
-                // them at the same time hands both the same JE number and the unique
-                // constraint silently drops one (INV2026-00049 lost its invoice JE this way).
-                if (depositAmt > 0.005) {
-                    try {
-                        await autoPostDepositReceiptJournal({
-                            invNo:         finalInvNo,
-                            depositAmount: depositAmt,
-                            entryDate:     invoice['Inv Date'] || getTodayDateString(),
-                            createdBy:     currentUser?.Name || 'system',
-                        });
-                    } catch (err: any) {
-                        console.warn('[InvoiceCreator] deposit receipt journal failed:', err);
-                        addToast(`Invoice saved, but the deposit journal entry failed: ${err.message}`, 'error');
-                    }
-                    // The customer's receipt for that money. Posts no journal of its own.
-                    try {
-                        const receipt = await createDepositReceipt({
-                            invoice,
-                            invNo: finalInvNo as string,
-                            amount: depositAmt,
-                            isB2B,
-                            createdBy: currentUser?.Name || 'system',
-                            date: invoice['Inv Date'] || getTodayDateString(),
-                        });
-                        if (receipt) {
-                            refetchModule('Receipts');
-                            addToast(`Deposit receipt ${receipt['RV No']} created`, 'success');
-                        }
-                    } catch (err: any) {
-                        console.warn('[InvoiceCreator] deposit receipt failed:', err);
-                        addToast(`Invoice saved, but the deposit receipt failed: ${err.message}`, 'error');
-                    }
-                }
-
-                // Auto-post invoice journal with COGS after inventory loop
-                // (idempotent — safe for both new invoices and Draft → Issued updates)
-                try {
-                    await autoPostInvoiceJournal({
-                        invNo:         finalInvNo,
-                        entryDate:     invoice['Inv Date'] || getTodayDateString(),
-                        grandTotal:    totals.grandTotal,
-                        taxAmount:     totals.tax,
-                        isVAT:         invoice['Taxable'] === 'VAT',
-                        createdBy:     currentUser?.Name || 'system',
-                        brandAmounts:  Object.entries(brandTotals).map(([brand, subtotal]) => ({ brand, subtotal })).filter(b => b.subtotal > 0.005),
-                        cashbackTotal: cashbackTotal !== 0 ? cashbackTotal : undefined,
-                        costItems:     costItems.length > 0 ? costItems : undefined,
-                        depositAmount: depositAmt > 0.005 ? depositAmt : undefined,
-                    });
-                } catch (err: any) {
-                    console.warn('[InvoiceCreator] auto-post journal failed:', err);
-                    addToast(`Invoice saved, but its journal entry failed: ${err.message}`, 'error');
-                }
-            } else if (existingInvoice && isNowIssued) {
-                // Editing an ALREADY-ISSUED invoice: the block above intentionally
-                // skips (so the originals aren't deducted twice). Reconcile only the
+                finalInvNo = invoice['Inv No'] as string;
+                await updateRecord('Invoices', existingInvoice!['Inv No'], payload);
+                setInvoices(current => current ? current.map(inv => inv['Inv No'] === invoice['Inv No'] ? (payload as unknown as Invoice) : inv) : [payload as unknown as Invoice]);
+                // Editing an ALREADY-ISSUED invoice: its stock has moved already. Reconcile only the
                 // DELTA vs the last saved items, so lines/serials/qty added or removed
                 // on this edit are reflected in stock, the serial register and the GL.
                 try {
@@ -1031,30 +756,9 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     console.warn('[InvoiceCreator] edit reconciliation failed:', reconErr.message);
                     addToast(`Invoice saved, but edit reconciliation failed: ${reconErr.message}`, 'error');
                 }
-            } else if (!isNowIssued) {
-                // Draft (not issued): reserve its serials so they can't be picked on
-                // another document, and free any removed from the draft. Serials
-                // become 'Sold' later, at issue. See reserveInvoiceSerials.
-                try {
-                    const parseItems = (raw: any) => { try { return typeof raw === 'string' ? JSON.parse(raw) : (raw || []); } catch { return []; } };
-                    const brandByCode = new Map<string, string>((pricelist ?? []).map((p: any) => [p['Code'], p['Brand']]));
-                    const res = await reserveInvoiceSerials({
-                        soNo: (invoice['SO No'] as string) || (finalInvNo as string),
-                        companyName: (invoice['Company Name'] as string) || '',
-                        contactName: (invoice['Contact Name'] as string) || '',
-                        oldItems: parseItems(existingInvoice?.ItemsJSON),
-                        newItems: items,
-                        brandByCode,
-                    });
-                    if (res.changed) refetchModule('Serial Numbers');
-                } catch (resErr: any) {
-                    console.warn('[InvoiceCreator] serial reservation failed:', resErr.message);
-                }
             }
 
             refetchModule('Invoices');
-            if (deductedInventory) refetchModule('Inventory');
-            if (syncedSerials) refetchModule('Serial Numbers');
 
             submitted.current = true;
             clearDraft();

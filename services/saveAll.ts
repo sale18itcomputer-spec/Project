@@ -28,6 +28,17 @@ export interface SaveResult {
 /** One ticket per business action. Keep it until the action succeeds, also when the user presses Save again. */
 export const newTicket = (): string => crypto.randomUUID();
 
+/** A short code for the content of a form, to tell "pressed Save again" from "changed, then saved". */
+export function fingerprint(value: unknown): string {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (const ch of JSON.stringify(value) ?? '') {
+        const n = ch.codePointAt(0)!;
+        a = Math.imul(a ^ n, 2654435761);
+        b = Math.imul(b ^ n, 1597334677);
+    }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
 const TIMEOUT_MS = 30_000;
 /** The database always gives its refusals a code. Anything else means the answer got lost on the way. */
 const isConnectionProblem = (error: { code?: string }) => !error.code;

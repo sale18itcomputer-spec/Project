@@ -730,15 +730,17 @@ export const generatePosRvNo = async (): Promise<string> => {
  * sequence number, "TI2026-00003", that had already been used and abandoned
  * once before).
  */
-const invPrefixFor = (taxableType: string): string => {
+/** The number series of an invoice: TI (VAT), INV (NON-VAT), YC (Commercial Invoice), SI (Service). */
+export const invoicePrefix = (taxableType: string): string => {
     const year = new Date().getFullYear();
+    if (taxableType === 'Service') return `SI${year}-`;
     if (taxableType === 'VAT') return `TI${year}-`;
     if (taxableType === 'Commercial Invoice') return `YC${year}-`; // Commercial Invoice (Yaneth format)
     return `INV${year}-`;
 };
 
 export const generateInvNo = async (taxableType: string): Promise<string> => {
-    const prefix = invPrefixFor(taxableType);
+    const prefix = invoicePrefix(taxableType);
     const { data, error } = await supabase.rpc('next_document_seq', { p_key: prefix });
     if (error) throw error;
     return `${prefix}${String(data as number).padStart(5, '0')}`;
@@ -806,7 +808,7 @@ export const releaseReceiptNoIfUnused = async (rvNo: string): Promise<void> => {
  * to prefix-00001 if the counter row doesn't exist yet.
  */
 export const peekInvNo = async (taxableType: string): Promise<string> => {
-    const prefix = invPrefixFor(taxableType);
+    const prefix = invoicePrefix(taxableType);
     const { data } = await supabase.from('document_sequences').select('last_seq').eq('prefix', prefix).maybeSingle();
     const next = ((data?.last_seq as number) ?? 0) + 1;
     return `${prefix}${String(next).padStart(5, '0')}`;

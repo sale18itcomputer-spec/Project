@@ -43,7 +43,7 @@ export function allocate(lots: StockLot[], qty: number, wanted: Map<string, numb
 const LOT_COLUMNS = 'id, code, qty, unit_price, brand, warranty_months';
 
 /** Purchases with units on hand, oldest first. A model name is only used when the code finds nothing. */
-async function lotsOnHand(code?: string, model?: string, taxFilter?: string | null): Promise<StockLot[]> {
+export async function lotsOnHand(code?: string, model?: string, taxFilter?: string | null): Promise<StockLot[]> {
     const query = () => {
         const q = supabase.from('inventory').select(LOT_COLUMNS).eq('status', 'In Stock').gt('qty', 0);
         return taxFilter ? q.or(taxFilter) : q;
@@ -61,7 +61,7 @@ async function lotsOnHand(code?: string, model?: string, taxFilter?: string | nu
 }
 
 /** serial number -> the purchase it belongs to */
-async function lotsOfSerials(serials: string[]): Promise<Map<string, string>> {
+export async function lotsOfSerials(serials: string[]): Promise<Map<string, string>> {
     const found = new Map<string, string>();
     for (let i = 0; i < serials.length; i += 150) {
         const { data, error } = await supabase.from('serial_numbers').select('serial_number, inventory_id').in('serial_number', serials.slice(i, i + 150));
@@ -71,7 +71,7 @@ async function lotsOfSerials(serials: string[]): Promise<Map<string, string>> {
     return found;
 }
 
-const countByLot = (lotIds: Iterable<string>) => {
+export const countByLot = (lotIds: Iterable<string>) => {
     const counts = new Map<string, number>();
     for (const id of lotIds) counts.set(id, (counts.get(id) ?? 0) + 1);
     return counts;
@@ -101,6 +101,21 @@ const merge = (moves: StockTake[]): StockTake[] => {
     }
     return [...byLot.values()];
 };
+
+/** Which purchase each serial is booked under: its own, and serials not on file in the units left over. */
+export function placeSerials(serials: string[], own: Map<string, string>, takes: StockTake[]): Map<string, string> {
+    const room = new Map(takes.map(t => [t.lotId, t.qty]));
+    const placed = new Map<string, string>();
+    const place = (sn: string, lotId?: string) => {
+        if (!lotId || !((room.get(lotId) ?? 0) > 0)) return false;
+        room.set(lotId, room.get(lotId)! - 1);
+        placed.set(sn, lotId);
+        return true;
+    };
+    const left = serials.filter(sn => !place(sn, own.get(sn)));
+    for (const sn of left) place(sn, takes.find(t => (room.get(t.lotId) ?? 0) > 0)?.lotId);
+    return placed;
+}
 
 export interface TakenStock {
     takes: StockTake[];
@@ -137,17 +152,7 @@ export async function takeStock(p: {
     const takes = merge(done);
     await logMoves(p.docNo, takes, -1, p.by);
 
-    // Serials not on file yet are placed in the units left over.
-    const room = new Map(takes.map(t => [t.lotId, t.qty]));
-    const lotOfSerial = new Map<string, string>();
-    const place = (sn: string, lotId?: string) => {
-        if (!lotId || !((room.get(lotId) ?? 0) > 0)) return false;
-        room.set(lotId, room.get(lotId)! - 1);
-        lotOfSerial.set(sn, lotId);
-        return true;
-    };
-    const unplaced = serials.filter(sn => !place(sn, own.get(sn)));
-    for (const sn of unplaced) place(sn, takes.find(t => (room.get(t.lotId) ?? 0) > 0)?.lotId);
+    const lotOfSerial = placeSerials(serials, own, takes);
     return { takes, short: left, lotOfSerial };
 }
 
