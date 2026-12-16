@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Ticket, X, FileText, ShieldAlert } from 'lucide-react';
 import { Receipt } from '../../types';
 import { useData } from '../../contexts/DataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { createRecord, updateRecord, generateReceiptNo, releaseReceiptNoIfUnused } from '../../services/api';
-import { completeSettledInvoice, fetchCreditApplied, getCreditMemoArCredit } from '../../services/creditMemoApi';
+import { applyPaymentToLists, recordPayment } from '../../services/recordPayment';
+import { newTicket } from '../../services/saveAll';
+import { fetchCreditApplied, getCreditMemoArCredit } from '../../services/creditMemoApi';
 import { formatCurrencySmartly } from '../../utils/formatters';
 import { formatToSheetDate } from '../../utils/time';
 import { InvoiceAR } from '../../utils/collection';
@@ -112,6 +113,9 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
         setTimeout(onClose, 200);
     };
 
+    // Kept while this window is open, so pressing Apply again cannot use the credit twice.
+    const ticket = useRef(newTicket());
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!isValid || isSubmitting || !selected) return;
@@ -138,17 +142,6 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
             return;
         }
 
-        // Taken only now, after every check has passed, so cancelling leaves no gap.
-        let rvNo: string;
-        try {
-            rvNo = await generateReceiptNo();
-        } catch (err: any) {
-            addToast(`Credit not applied: ${err.message}`, 'error');
-            setIsSubmitting(false);
-            setConfirming(false);
-            return;
-        }
-
         const matchingDO = deliveryOrders?.find(d => d['Inv No'] === invoice['Inv No']);
         const company = companies?.find(c => c['Company Name'] === invoice['Company Name']);
 
@@ -164,7 +157,6 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
         }];
 
         const payload: Partial<Receipt> = {
-            'RV No': rvNo,
             'RV Date': formatToSheetDate(rvDate),
             'Inv No': invoice['Inv No'],
             'SO No': invoice['SO No'] || undefined,
@@ -195,42 +187,29 @@ const ApplyCreditModal: React.FC<Props> = ({ ar, onClose }) => {
             'ItemsJSON': JSON.stringify(receiptItems),
         };
 
-        const optimisticReceipt = payload as Receipt;
-        setReceipts(prev => prev ? [optimisticReceipt, ...prev] : [optimisticReceipt]);
-
+        // No journal entry on purpose: the credit memo's own entry already credited AR.
         try {
-            const saved = await createRecord('Receipts', payload) as Receipt;
-            setReceipts(prev => prev
-                ? prev.map(r => r['RV No'] === rvNo ? saved : r)
-                : [saved]
-            );
-
-            // No journal entry on purpose: the credit memo's own entry already credited AR.
-
-            if (!isPartial) {
-                const done = await completeSettledInvoice(invoice, {
-                    setInvoices,
-                    setServiceTickets,
-                    updateInvoiceStatus: invNo => updateRecord('Invoices', invNo, { 'Status': 'Completed' }).then(() => undefined),
-                });
-                if (done.completed) addToast(`Invoice ${invoice['Inv No']} marked Completed`, 'success');
-                if (done.ticketNo) addToast(`Service ticket ${done.ticketNo} marked Resolved`, 'success');
-                if (done.error) {
-                    console.warn('[ApplyCreditModal] auto-complete failed:', done.error);
-                    addToast(`Credit applied, but auto-completing the invoice failed: ${done.error}`, 'error');
-                }
-            }
-
+            const result = await recordPayment({
+                ticket: ticket.current,
+                receipt: payload,
+                invoice,
+                date: rvDate,
+                settles: !isPartial,
+                createdBy: currentUser?.Name || 'system',
+                creditMemo: { no: memoNo, total: selected.total },
+            });
+            setReceipts(prev => [result.receipt, ...(prev ?? []).filter(r => r['RV No'] !== result.rvNo)]);
+            applyPaymentToLists(result, invoice['Inv No'], { setInvoices, setServiceTickets });
+            if (result.completed) addToast(`Invoice ${invoice['Inv No']} marked Completed`, 'success');
+            if (result.ticketNo) addToast(`Service ticket ${result.ticketNo} marked Resolved`, 'success');
             addToast(
-                `${formatCurrencySmartly(amount, currency)} of credit memo ${memoNo} applied to ${invoice['Inv No']} · ${rvNo}`,
+                `${formatCurrencySmartly(amount, currency)} of credit memo ${memoNo} applied to ${invoice['Inv No']} · ${result.rvNo}`,
                 'success',
             );
             setIsShowing(false);
             setTimeout(onClose, 200);
         } catch (err: any) {
-            setReceipts(prev => prev ? prev.filter(r => r['RV No'] !== rvNo) : null);
-            await releaseReceiptNoIfUnused(rvNo).catch(() => { /* the number stays used */ });
-            addToast(`Failed to apply credit: ${err.message}`, 'error');
+            addToast(`Credit not applied: ${err.message}`, 'error');
             setIsSubmitting(false);
             setConfirming(false);
         }

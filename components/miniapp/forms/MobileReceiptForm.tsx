@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Receipt, Invoice, DeliveryOrder, SaleOrder } from '@/types';
 import { useData } from '@/contexts/MiniAppDataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { createRecord, updateRecord } from '@/services/api';
+import { updateRecord } from '@/services/api';
+import { saveNewReceipt } from '@/services/recordPayment';
+import { newTicket } from '@/services/saveAll';
 import { formatToSheetDate, formatToInputDate } from '@/utils/time';
 import { paymentTermOptions } from '@/utils/standardLists';
 import {
@@ -199,12 +201,16 @@ export default function MobileReceiptForm({ onBack, existingReceipt, initialData
     };
 
     // ── save ──────────────────────────────────────────────────────────────────
+    // Kept until this form is left, so pressing Save again cannot record the receipt twice.
+    const ticket = useRef(newTicket());
+
     const handleSave = async () => {
         if (!doc['RV No'] || !doc['Company Name']) {
             addToast('Please fill in RV No. and Company Name', 'error');
             return;
         }
         setIsSaving(true);
+        let savedNo = doc['RV No'];
         try {
             const payload = {
                 ...doc,
@@ -218,11 +224,13 @@ export default function MobileReceiptForm({ onBack, existingReceipt, initialData
                 await updateRecord('Receipts', existingReceipt['RV No'], payload);
                 setReceipts(cur => cur ? cur.map(r => r['RV No'] === doc['RV No'] ? payload as Receipt : r) : [payload as Receipt]);
             } else {
-                await createRecord('Receipts', payload);
-                setReceipts(cur => cur ? [payload as Receipt, ...cur] : [payload as Receipt]);
+                const result = await saveNewReceipt({ ticket: ticket.current, receipt: payload, date: doc['RV Date'] || formatToInputDate(new Date().toISOString()), createdBy: currentUser?.Name || 'system', invoices, receipts });
+                savedNo = result.rvNo;
+                setReceipts(cur => [result.receipt, ...(cur ?? [])]);
+                if (result.completed) refetchModule('Invoices');
             }
             refetchModule('Receipts');
-            addToast(`Receipt ${doc['RV No']} saved!`, 'success');
+            addToast(`Receipt ${savedNo} saved!`, 'success');
             onBack();
         } catch (err: any) {
             addToast(err.message || 'Failed to save', 'error');

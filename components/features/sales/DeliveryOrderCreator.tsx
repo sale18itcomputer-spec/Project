@@ -28,6 +28,7 @@ import { readFormDraft, useFormDraft } from '../../../hooks/useFormDraft';
 import { findSerialProblem, parseSerials, type SerialLine } from '@/utils/serials';
 import { invoiceAlreadyMovedStock } from '@/utils/docRules';
 import { paymentTermOptions } from '@/utils/standardLists';
+import { takeStock } from '@/services/stock';
 
 const DO_STATUS_OPTIONS: DeliveryOrder['Status'][] = ['Pending', 'Delivered', 'Cancelled'];
 const CURRENCY_OPTIONS: ('USD' | 'KHR')[] = ['USD', 'KHR'];
@@ -356,7 +357,6 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                 // what's delivered. Non-fatal: if nothing matches / nothing to
                 // sync, skip silently.
                 try {
-                    const costItems: { brand?: string; qty: number; unit_price: number }[] = [];
                     const conflictSerials: { serial: string; soNo: string }[] = [];
                     const brandMap = new Map((pricelist ?? []).map(p => [p['Code'], p['Brand']]));
                     const warrantyStart = doc['DO Date'] || getTodayDateString();
@@ -371,39 +371,10 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                     const invTaxable = invoices?.find(i => i['Inv No'] === doc['Inv No'])?.['Taxable'];
                     const doTaxFilter = (invTaxable === 'VAT' || invTaxable === 'NON-VAT')
                         ? taxTypeOrFilter(wantTaxType(invTaxable === 'VAT')) : null; // Commercial (and unknown): no filter, any stock
-                    // Finds the oldest matching in-stock inventory lot (code first, then
-                    // fuzzy model fallback) and deducts qty from it.
-                    const deductInventoryFIFO = async (code: string | undefined, model: string | undefined, qty: number) => {
-                        let invRows: any[] | null = null;
-                        if (code) {
-                            let q = supabase
-                                .from('inventory').select('id, qty, unit_price, brand, warranty_months')
-                                .eq('status', 'In Stock').gt('qty', 0).eq('code', code);
-                            if (doTaxFilter) q = q.or(doTaxFilter);
-                            const { data } = await q.order('created_at', { ascending: true }).limit(1);
-                            invRows = data;
-                        }
-                        if ((!invRows || invRows.length === 0) && model) {
-                            let q = supabase
-                                .from('inventory').select('id, qty, unit_price, brand, warranty_months')
-                                .eq('status', 'In Stock').gt('qty', 0).ilike('model_name', `%${model}%`);
-                            if (doTaxFilter) q = q.or(doTaxFilter);
-                            const { data } = await q.order('created_at', { ascending: true }).limit(1);
-                            invRows = data;
-                        }
-                        if (!invRows || invRows.length === 0) return null;
-                        const inv = invRows[0];
-                        const newQty = Math.max(0, Number(inv.qty) - qty);
-                        await supabase.from('inventory').update({
-                            qty: newQty,
-                            status: newQty <= 0 ? 'Out of Stock' : 'In Stock',
-                        }).eq('id', inv.id);
-                        return {
-                            id: inv.id as string,
-                            brand: (inv.brand?.trim() || null) as string | null,
-                            unitCost: Number(inv.unit_price) || 0,
-                            warrantyMonths: (inv.warranty_months ?? null) as number | null,
-                        };
+                    // From the purchase each serial came in, then from the oldest purchase onward.
+                    const takeUnits = async (code: string | undefined, model: string | undefined, qty: number, serials: string[]) => {
+                        const taken = await takeStock({ docNo: doc['DO No'] as string, code, model, qty, serials, taxFilter: doTaxFilter, by: currentUser?.Name });
+                        return taken.takes.length ? { ...taken, brand: taken.takes.find(t => t.brand)?.brand ?? null } : null;
                     };
 
                     // Creates or updates the serial_numbers row for a delivered unit.
@@ -503,18 +474,14 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                                 const code  = comp.itemCode?.trim();
                                 const model = comp.modelName?.trim();
 
-                                const matched = (code || model) ? await deductInventoryFIFO(code, model, compQty) : null;
-                                if (matched && matched.unitCost > 0) {
-                                    costItems.push({ brand: matched.brand ?? comp.brand, qty: compQty, unit_price: matched.unitCost });
-                                }
-
                                 const serials = parseSerials(comp.serialNumber);
+                                const matched = (code || model) ? await takeUnits(code, model, compQty, serials) : null;
                                 for (const sn of serials) {
                                     await syncSerial(sn, {
                                         brand: (code && brandMap.get(code)) || matched?.brand || comp.brand || '',
                                         modelName: comp.modelName || '',
                                         description: item.description || '',
-                                        inventoryId: matched?.id ?? null,
+                                        inventoryId: matched?.lotOfSerial.get(sn) ?? null,
                                         warrantyMonths: comp.warrantyMonths ?? 12,
                                     });
                                 }
@@ -527,20 +494,16 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                         const code  = item.itemCode?.trim();
                         const model = item.modelName?.trim();
 
-                        const matched = (code || model) ? await deductInventoryFIFO(code, model, qty) : null;
-                        if (matched && matched.unitCost > 0) {
-                            costItems.push({ brand: matched.brand ?? undefined, qty, unit_price: matched.unitCost });
-                        }
-
                         const serials = parseSerials(item.serialNumber);
+                        const matched = (code || model) ? await takeUnits(code, model, qty, serials) : null;
 
                         for (const sn of serials) {
                             await syncSerial(sn, {
                                 brand: (code && brandMap.get(code)) || matched?.brand || '',
                                 modelName: item.modelName || '',
                                 description: item.description || '',
-                                inventoryId: matched?.id ?? null,
-                                warrantyMonths: matched?.warrantyMonths ?? 12,
+                                inventoryId: matched?.lotOfSerial.get(sn) ?? null,
+                                warrantyMonths: matched?.takes.find(t => t.lotId === matched.lotOfSerial.get(sn))?.warrantyMonths ?? 12,
                             });
                         }
                     }
@@ -554,6 +517,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                     }
                 } catch (invErr: any) {
                     console.warn('[DeliveryOrderCreator] inventory/serial sync failed:', invErr.message);
+                    addToast(`${doc['DO No']} is saved, but its stock was not fully deducted: ${invErr.message}`, 'error');
                 }
             }
 

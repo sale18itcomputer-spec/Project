@@ -4,7 +4,9 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Receipt, Invoice, DeliveryOrder, SaleOrder } from '../../../types';
 import { useData } from '../../../contexts/DataContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { createRecord, updateRecord, uploadFile } from '../../../services/api';
+import { updateRecord, uploadFile } from '../../../services/api';
+import { saveNewReceipt } from '../../../services/recordPayment';
+import { newTicket } from '../../../services/saveAll';
 import { formatToSheetDate, formatToInputDate } from '../../../utils/time';
 import { friendlyDbError } from '../../../utils/formatters';
 import { FormSection, FormInput, FormSelect, FormTextarea } from '../../common/FormControls';
@@ -347,6 +349,9 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
 
     const { lockError } = usePeriodLock();
 
+    // Kept until this form is left, so pressing Save again cannot record the receipt twice.
+    const ticket = useRef(newTicket());
+
     const handleSave = async () => {
         if (!doc['RV No'] || !doc['Company Name']) {
             addToast('Please fill in RV No. and Company Name', 'error');
@@ -355,6 +360,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
         const rvLockMsg = lockError(doc['RV Date']);
         if (rvLockMsg) { addToast(rvLockMsg, 'error'); return; }
         setIsSubmitting(true);
+        let savedNo = doc['RV No'];
         try {
             const payload = {
                 ...doc,
@@ -372,14 +378,17 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                     : [payload as Receipt]
                 );
             } else {
-                await createRecord('Receipts', payload);
-                setReceipts(cur => cur ? [payload as Receipt, ...cur] : [payload as Receipt]);
+                const result = await saveNewReceipt({ ticket: ticket.current, receipt: payload, date: doc['RV Date'] || formatToInputDate(new Date().toISOString()), createdBy: currentUser?.Name || 'system', invoices, receipts });
+                savedNo = result.rvNo;
+                setDoc(prev => ({ ...prev, 'RV No': result.rvNo }));
+                setReceipts(cur => [result.receipt, ...(cur ?? [])]);
+                if (result.completed) refetchModule('Invoices');
             }
             refetchModule('Receipts');
             submitted.current = true;
             clearDraft();
             setHasDraftState(false);
-            setSuccessInfo({ rvNo: doc['RV No']! });
+            setSuccessInfo({ rvNo: savedNo });
         } catch (err: any) {
             addToast(friendlyDbError(err, 'receipt number') || 'Failed to save Receipt', 'error');
         } finally { setIsSubmitting(false); }

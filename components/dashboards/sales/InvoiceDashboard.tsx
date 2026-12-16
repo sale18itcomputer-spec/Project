@@ -43,6 +43,7 @@ import StatusFilterBar from "../../common/StatusFilterBar";
 import IconButton from "../../ui/icon-button";
 import { Button } from "../../ui/button";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
+import { unitsUsed } from '@/services/stock';
 
 interface InvoiceDashboardProps {
     initialPayload?: any;
@@ -298,7 +299,10 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                     resolvedBrand = normalizeBrand((code && codeMap.get(code)) || inv.brand?.trim() || 'Other Accessories');
                     const unitCost = Number(inv.unit_price) || 0;
                     if (qty > 0) {
-                        costItems.push({ brand: resolvedBrand, qty, unit_price: unitCost, label: code || model });
+                        // The purchases this sale really took its units from, when that was recorded.
+                        const used = await unitsUsed(String(invoice['Inv No']), code, model);
+                        if (used.length) for (const u of used) costItems.push({ brand: resolvedBrand, qty: u.qty, unit_price: u.unitCost, label: code || model });
+                        else costItems.push({ brand: resolvedBrand, qty, unit_price: unitCost, label: code || model });
                     }
                 }
             }

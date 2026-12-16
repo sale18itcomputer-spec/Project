@@ -43,6 +43,7 @@ import { InvoicePreview } from "./InvoicePreview";
 import { InvoiceForm } from "./InvoiceForm";
 import { carryTaxType } from "../../../../lib/docTaxType";
 import { findSerialProblem, parseSerials, type SerialLine } from '@/utils/serials';
+import { takeStock } from '@/services/stock';
 
 
 
@@ -752,43 +753,16 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 const brandTotals: Record<string, number> = {};
                 const conflictSerials: { serial: string; soNo: string }[] = [];
 
-                // Finds the oldest matching in-stock inventory lot (code first, then
-                // fuzzy model fallback) and deducts qty from it. Shared by both normal
-                // line items and PC-build components — same FIFO matching either way.
-                // Only draws lots of the document's tax type (or unclassified): a VAT
-                // invoice can't consume non-VAT stock and vice-versa (the pre-flight
-                // check above already blocked the impossible cases).
+                // Takes the units out of stock: from the purchase each serial came in, then from the
+                // oldest purchase onward, as many purchases as it needs (services/stock.ts). Only
+                // stock of the document's tax type (or unclassified): the pre-flight check above
+                // already blocked the impossible cases.
                 const wantTax = wantTaxTypeFor(invoice['Taxable']);
-                const deductInventoryFIFO = async (code: string | undefined, model: string | undefined, qty: number) => {
-                    let invRows: any[] | null = null;
-                    if (code) {
-                        const { data } = await supabase
-                            .from('inventory').select('id, qty, unit_price, brand, warranty_months')
-                            .eq('status', 'In Stock').gt('qty', 0).eq('code', code).or(taxTypeOrFilter(wantTax))
-                            .order('created_at', { ascending: true }).limit(1);
-                        invRows = data;
-                    }
-                    if ((!invRows || invRows.length === 0) && model) {
-                        const { data } = await supabase
-                            .from('inventory').select('id, qty, unit_price, brand, warranty_months')
-                            .eq('status', 'In Stock').gt('qty', 0).ilike('model_name', `%${model}%`).or(taxTypeOrFilter(wantTax))
-                            .order('created_at', { ascending: true }).limit(1);
-                        invRows = data;
-                    }
-                    if (!invRows || invRows.length === 0) return null;
-                    const inv = invRows[0];
-                    const newQty = Math.max(0, Number(inv.qty) - qty);
-                    await supabase.from('inventory').update({
-                        qty: newQty,
-                        status: newQty <= 0 ? 'Out of Stock' : 'In Stock',
-                    }).eq('id', inv.id);
+                const takeUnits = async (code: string | undefined, model: string | undefined, qty: number, serials: string[]) => {
+                    const taken = await takeStock({ docNo: finalInvNo, code, model, qty, serials, taxFilter: taxTypeOrFilter(wantTax), by: currentUser?.Name });
+                    if (!taken.takes.length) return null;
                     deductedInventory = true;
-                    return {
-                        id: inv.id as string,
-                        brand: (inv.brand?.trim() || null) as string | null,
-                        unitCost: Number(inv.unit_price) || 0,
-                        warrantyMonths: (inv.warranty_months ?? null) as number | null,
-                    };
+                    return { ...taken, brand: taken.takes.find(t => t.brand)?.brand ?? null };
                 };
 
                 // Collect sold-serial writes during the item loop, then flush them in
@@ -819,21 +793,20 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                                 const code  = comp.itemCode?.trim();
                                 const model = comp.modelName?.trim();
 
-                                const matched = (code || model) ? await deductInventoryFIFO(code, model, compQty) : null;
+                                const serials = parseSerials(comp.serialNumber);
+                                const matched = (code || model) ? await takeUnits(code, model, compQty, serials) : null;
                                 const resolvedBrand = normalizeBrand((code && brandMap.get(code)) || matched?.brand || comp.brand || 'Other Accessories');
-                                const unitCost = matched?.unitCost ?? 0;
                                 // Any component that actually left stock is journalled, even at $0 cost.
-                                if (matched) {
-                                    costItems.push({ brand: resolvedBrand, qty: compQty, unit_price: unitCost, cogsBrand: 'PC Build', label: code || model || comp.modelName });
+                                for (const t of matched?.takes ?? []) {
+                                    costItems.push({ brand: resolvedBrand, qty: t.qty, unit_price: t.unitCost, cogsBrand: 'PC Build', label: code || model || comp.modelName });
                                 }
 
-                                const serials = parseSerials(comp.serialNumber);
                                 for (const sn of serials) {
                                     await syncSerial(sn, {
                                         brand: (code && brandMap.get(code)) || matched?.brand || comp.brand || '',
                                         modelName: comp.modelName || '',
                                         description: item.description || '',
-                                        inventoryId: matched?.id ?? null,
+                                        inventoryId: matched?.lotOfSerial.get(sn) ?? null,
                                         warrantyMonths: comp.warrantyMonths ?? 12,
                                     });
                                 }
@@ -852,7 +825,8 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                         // instead of matching against product stock. Serial-number
                         // syncing below still runs unchanged (a repaired device may
                         // carry a serial the user wants logged against the ticket).
-                        const matched = (!isService && (code || model)) ? await deductInventoryFIFO(code, model, qty) : null;
+                        const serials = parseSerials(item.serialNumber);
+                        const matched = (!isService && (code || model)) ? await takeUnits(code, model, qty, serials) : null;
 
                         if (isService) {
                             brandTotals['Service'] = (brandTotals['Service'] ?? 0) + (Number(item.amount) || 0);
@@ -864,7 +838,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                             // Brand resolved with inventory fallback — used for BOTH COGS and revenue
                             const resolvedBrand = normalizeBrand((code && brandMap.get(code)) || matched.brand || 'Other Accessories');
                             // Free / zero-cost stock still leaves inventory, so it is journalled too (at $0.00).
-                            costItems.push({ brand: resolvedBrand, qty, unit_price: matched.unitCost, label: code || model });
+                            for (const t of matched.takes) costItems.push({ brand: resolvedBrand, qty: t.qty, unit_price: t.unitCost, label: code || model });
                             // Accumulate revenue total under same brand as COGS
                             brandTotals[resolvedBrand] = (brandTotals[resolvedBrand] ?? 0) + (Number(item.amount) || 0);
                         } else if (code || model) {
@@ -876,15 +850,13 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                             brandTotals['Other Accessories'] = (brandTotals['Other Accessories'] ?? 0) + (Number(item.amount) || 0);
                         }
 
-                        const serials = parseSerials(item.serialNumber);
-
                         for (const sn of serials) {
                             await syncSerial(sn, {
                                 brand: (code && brandMap.get(code)) || matched?.brand || '',
                                 modelName: item.modelName || '',
                                 description: item.description || '',
-                                inventoryId: matched?.id ?? null,
-                                warrantyMonths: matched?.warrantyMonths ?? 12,
+                                inventoryId: matched?.lotOfSerial.get(sn) ?? null,
+                                warrantyMonths: matched?.takes.find(t => t.lotId === matched.lotOfSerial.get(sn))?.warrantyMonths ?? 12,
                             });
                         }
                     }
@@ -959,6 +931,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     }
                 } catch (invErr: any) {
                     console.warn('[InvoiceCreator] inventory/serial sync failed:', invErr.message);
+                    addToast(`Invoice ${finalInvNo} is saved, but its stock was not fully deducted: ${invErr.message}`, 'error');
                 }
 
                 if (conflictSerials.length > 0) {

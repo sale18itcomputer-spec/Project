@@ -3,6 +3,7 @@ import { createJournalEntry, getNextEntryNumber, normalizeBrand, BRAND_ACCOUNT_M
 import { createRecord, updateRecord, generateInvNo } from './api';
 import { computeInvoiceEditDelta, markSerialsSold } from './reconcileInvoiceEdit';
 import { wantTaxType, taxTypeOrFilter, findStockShortfalls, stockShortfallMessage } from './inventoryApi';
+import { takeStock } from './stock';
 
 /**
  * Issue the FINAL invoice for a deposit / pre-order invoice once the goods land.
@@ -149,27 +150,10 @@ export async function finalizeDepositInvoice(params: {
     // final invoice can't draw non-VAT stock and vice-versa.
     const wantTax = taxable === 'Commercial Invoice' ? 'ANY' as const : wantTaxType(isVAT);
     const costItems: { brand: string; qty: number; unit_price: number; label?: string }[] = [];
-    for (const { code, model, brand, delta: qty } of delta.qtyDeltas) {
+    for (const { code, model, brand, delta: qty, added } of delta.units) {
         if (qty <= 0) continue;
-        let rows: any[] | null = null;
-        if (code) {
-            const { data } = await supabase.from('inventory').select('id, qty, unit_price')
-                .eq('status', 'In Stock').gt('qty', 0).eq('code', code).or(taxTypeOrFilter(wantTax))
-                .order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        if ((!rows || !rows.length) && model) {
-            const { data } = await supabase.from('inventory').select('id, qty, unit_price')
-                .eq('status', 'In Stock').gt('qty', 0).ilike('model_name', `%${model}%`).or(taxTypeOrFilter(wantTax))
-                .order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        if (!rows || !rows.length) continue;
-        const lot = rows[0];
-        const newQty = Math.max(0, Number(lot.qty) - qty);
-        await supabase.from('inventory').update({ qty: newQty, status: newQty <= 0 ? 'Out of Stock' : 'In Stock' }).eq('id', lot.id);
-        const unitCost = Number(lot.unit_price) || 0;
-        costItems.push({ brand: normalizeBrand(brand), qty, unit_price: unitCost, label: code || model });
+        const { takes } = await takeStock({ docNo: finalInvNo, code, model, qty, serials: added, taxFilter: taxTypeOrFilter(wantTax), by: params.createdBy });
+        for (const t of takes) costItems.push({ brand: normalizeBrand(brand), qty: t.qty, unit_price: t.unitCost, label: code || model });
     }
     // Batched — a per-serial round-trip here froze the finalize when many serials
     // were captured. markSerialsSold skips any unit already Sold to a different SO.

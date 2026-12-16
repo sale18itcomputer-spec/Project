@@ -980,19 +980,7 @@ export const autoPostInvoiceJournal = async (params: {
     return true;
 };
 
-/** Auto-create a journal entry for a recorded receipt (payment).
- *
- *  DR Bank (per payment method — one line per method for split payments)
- *  CR AR 11900 (cash received — gross)
- *
- *  NO VAT line: VAT Output 23000 is declared once, in full, by the invoice JE
- *  (autoPostInvoiceJournal). Splitting VAT again here double-declares it and
- *  leaves AR with a permanent residual. See 20260623_fix_ti2026_00003_je_amounts.sql.
- *
- *  NO deposit lines: deposits are applied against AR by the invoice JE
- *  (DR 25000 / CR 11900), so receipts only book the cash actually received.
- */
-export const autoPostReceiptJournal = async (params: {
+export interface ReceiptEntryParams {
     rvNo: string;
     entryDate: string;
     amount: number;
@@ -1006,7 +994,10 @@ export const autoPostReceiptJournal = async (params: {
      *  Each may carry its own accountNumber; otherwise falls back to bankAccount
      *  then the payment-method default. */
     payments?: { method: string; amount: number; accountNumber?: string }[];
-}): Promise<void> => {
+}
+
+/** The journal entry of a receipt, without its number. Null when there is no money in it. */
+export const buildReceiptEntry = (params: ReceiptEntryParams) => {
     // Round each payment to 2dp so line debits always sum exactly to the AR credit
     const payments = (params.payments?.length
         ? params.payments
@@ -1015,7 +1006,52 @@ export const autoPostReceiptJournal = async (params: {
         .map(p => ({ method: p.method, amount: Math.round(p.amount * 100) / 100, accountNumber: p.accountNumber }))
         .filter(p => p.amount > 0.005);
     const cashTotal = Math.round(payments.reduce((s, p) => s + p.amount * 100, 0)) / 100;
-    if (cashTotal <= 0.005) return;
+    if (cashTotal <= 0.005) return null;
+
+    const lines: { account_number: string; description: string; debit: number; credit: number }[] =
+        payments.map(p => ({
+            account_number: p.accountNumber || PAYMENT_METHOD_TO_ACCOUNT[p.method] || '11100',
+            description: `${p.method} — ${params.rvNo}`,
+            debit: p.amount,
+            credit: 0,
+        }));
+
+    lines.push({
+        account_number: '11900',
+        description: `AR collection — ${params.rvNo}`,
+        debit: 0,
+        credit: cashTotal,
+    });
+
+    return {
+        header: {
+            entry_date: params.entryDate,
+            description: `Auto: Receipt ${params.rvNo}`,
+            reference: params.rvNo,
+            created_by: params.createdBy,
+            is_posted: true,
+            source: 'receipt',
+        },
+        lines,
+    };
+};
+
+/** Auto-create a journal entry for a recorded receipt (payment).
+ *
+ *  DR Bank (per payment method — one line per method for split payments)
+ *  CR AR 11900 (cash received — gross)
+ *
+ *  NO VAT line: VAT Output 23000 is declared once, in full, by the invoice JE
+ *  (autoPostInvoiceJournal). Splitting VAT again here double-declares it and
+ *  leaves AR with a permanent residual. See 20260623_fix_ti2026_00003_je_amounts.sql.
+ *
+ *  NO deposit lines: deposits are applied against AR by the invoice JE
+ *  (DR 25000 / CR 11900), so receipts only book the cash actually received.
+ */
+export const autoPostReceiptJournal = async (params: ReceiptEntryParams): Promise<void> => {
+    const entry = buildReceiptEntry(params);
+    if (!entry) return;
+    const cashTotal = entry.lines[entry.lines.length - 1].credit;
 
     // Idempotent: skip if an auto-entry for this receipt already exists — but
     // only if its AR credit actually matches this receipt (see
@@ -1040,35 +1076,7 @@ export const autoPostReceiptJournal = async (params: {
         );
     }
 
-    const entryNumber = await getNextEntryNumber();
-
-    const lines: { account_number: string; description: string; debit: number; credit: number }[] =
-        payments.map(p => ({
-            account_number: p.accountNumber || PAYMENT_METHOD_TO_ACCOUNT[p.method] || '11100',
-            description: `${p.method} — ${params.rvNo}`,
-            debit: p.amount,
-            credit: 0,
-        }));
-
-    lines.push({
-        account_number: '11900',
-        description: `AR collection — ${params.rvNo}`,
-        debit: 0,
-        credit: cashTotal,
-    });
-
-    await createJournalEntry(
-        {
-            entry_number: entryNumber,
-            entry_date: params.entryDate,
-            description: `Auto: Receipt ${params.rvNo}`,
-            reference: params.rvNo,
-            created_by: params.createdBy,
-            is_posted: true,
-            source: 'receipt',
-        },
-        lines,
-    );
+    await createJournalEntry({ entry_number: await getNextEntryNumber(), ...entry.header }, entry.lines);
 };
 
 /** Auto-create a draft journal entry when a Purchase Order is received (Completed).

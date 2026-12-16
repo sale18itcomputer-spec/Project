@@ -47,6 +47,59 @@ class FakeDb {
         return problem ? { error: { message: problem } } : { data: wanted.map(row => this.add(table, row)) };
     }
 
+    /** The rules of save_all in supabase/migrations/20261216_save_all.sql: all steps or none. */
+    saveAll(key, about, steps) {
+        const planned = this.failures.findIndex(f => f.table === 'save_all');
+        const failure = planned >= 0 ? this.failures.splice(planned, 1)[0] : null;
+        if (failure?.op === 'lost before') return { data: null, error: { message: failure.message } };
+        const done = (this.tickets ??= new Map()).get(key);
+        if (done) return done.about === about ? { data: { numbers: done.numbers, rows: {}, repeated: true }, error: null } : { data: null, error: { code: 'P0001', message: 'This was already saved' } };
+        const before = structuredClone(this.tables), numbers = {}, rows = {};
+        try {
+            for (const raw of steps) {
+                const step = JSON.parse(Object.entries(numbers).reduce((s, [k, n]) => s.replaceAll(`{{${k}}}`, n), JSON.stringify(raw)));
+                const fits = (row, [c, v]) => (Array.isArray(v) ? v.some(x => same(row[c], x)) : same(row[c], v) || ((row[c] ?? null) === null && v === null));
+                if (step.do === 'number') {
+                    let s = this.rows('document_sequences').find(r => r.prefix === step.prefix);
+                    if (!s) s = this.add('document_sequences', { prefix: step.prefix, last_seq: 0 });
+                    numbers[step.as] = step.prefix + String(++s.last_seq).padStart(step.digits ?? 5, '0');
+                } else if (step.do === 'insert') {
+                    const made = this.insert(step.table, step.row);
+                    if (made.error) throw new Error(made.error.message);
+                    if (step.as) rows[step.as] = structuredClone(made.data[0]);
+                } else if (step.do === 'update') {
+                    const hit = this.rows(step.table).filter(row => Object.entries(step.match).every(m => fits(row, m)));
+                    const want = 'rows' in step ? step.rows : 1;
+                    if (want !== null && hit.length !== want) throw new Error(step.message ?? `${step.table} changed while you were working`);
+                    hit.forEach(row => Object.assign(row, structuredClone(step.set)));
+                    if (step.as) rows[step.as] = structuredClone(hit[0]);
+                } else if (step.do === 'entry') {
+                    const sum = side => step.lines.reduce((s, l) => s + l[side], 0);
+                    if (Math.abs(sum('debit') - sum('credit')) > 0.001) throw new Error('Journal entry is not balanced');
+                    if (this.rows('journal_entries').some(j => j.reference === step.header.reference && j.source === step.header.source)) throw new Error(`${step.header.reference} already has a journal entry`);
+                    const last = Math.max(0, ...this.rows('journal_entries').map(j => Number(/^JE-(\d+)$/.exec(j.entry_number)?.[1] ?? 0)));
+                    const entry = this.add('journal_entries', { ...step.header, entry_number: `JE-${String(last + 1).padStart(4, '0')}` });
+                    step.lines.forEach(l => this.add('journal_entry_lines', { ...l, journal_entry_id: entry.id }));
+                    numbers[step.as ?? 'entry'] = entry.entry_number;
+                } else if (step.do === 'not_overpaid') {
+                    const inv = this.rows(step.table).find(i => i['Inv No'] === step.inv_no && i.Status !== 'Cancel');
+                    if (!inv) throw new Error(`${step.inv_no} is not an invoice that can be paid`);
+                    const paid = this.rows(step.table.replace('invoices', 'receipts')).filter(r => r['Inv No'] === step.inv_no && r.Status !== 'Cancelled' && r.receipt_type !== 'deposit').reduce((s, r) => s + Number(r.Amount), 0);
+                    if (inv.Amount - (inv.Deposit || 0) - paid < -0.01) throw new Error(`${step.inv_no} would be overpaid`);
+                } else if (step.do === 'credit_left') {
+                    const used = this.rows(step.table).filter(r => r.credit_memo_no === step.memo && r.Status !== 'Cancelled').reduce((s, r) => s + Number(r.Amount), 0);
+                    if (step.total - used < -0.01) throw new Error(`Credit memo ${step.memo} has been used`);
+                } else throw new Error(`unknown step ${step.do}`);
+            }
+        } catch (e) {
+            this.tables = before;
+            return { data: null, error: { code: 'P0001', message: e.message } };
+        }
+        this.tickets.set(key, { about, numbers });
+        if (failure?.op === 'lost after') return { data: null, error: { message: failure.message } }; // saved, but the answer never arrived
+        return { data: { numbers, rows, repeated: false }, error: null };
+    }
+
     from(table) { return new Query(this, table); }
     rpc(name, args) {
         this.calls.push({ table: 'rpc', op: name, args });
@@ -64,6 +117,7 @@ class FakeDb {
                 this.insert('journal_entry_lines', args.p_lines.map(l => ({ ...l, journal_entry_id: made.data[0].id })));
                 return { data: structuredClone(made.data[0]), error: null };
             }
+            if (name === 'save_all') return this.saveAll(args.p_key, args.p_about, args.p_steps);
             throw new Error(`fakeDb: rpc ${name} is not supported`);
         };
         const result = Promise.resolve().then(run);

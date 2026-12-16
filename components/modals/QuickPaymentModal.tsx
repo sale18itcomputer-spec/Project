@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Wallet, X, FileText } from 'lucide-react';
 import { Receipt } from '../../types';
@@ -8,10 +8,10 @@ import { useData } from '../../contexts/DataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigation } from '../../contexts/NavigationContext';
 import { useToast } from '../../contexts/ToastContext';
-import { createRecord, updateRecord, generateReceiptNo, releaseReceiptNoIfUnused } from '../../services/api';
-import { autoPostReceiptJournal, PAYMENT_METHOD_TO_ACCOUNT, fetchChartOfAccounts } from '../../services/accountingApi';
+import { applyPaymentToLists, recordPayment } from '../../services/recordPayment';
+import { newTicket } from '../../services/saveAll';
+import { PAYMENT_METHOD_TO_ACCOUNT, fetchChartOfAccounts } from '../../services/accountingApi';
 import { ChartOfAccount } from '../../types';
-import { completeSettledInvoice } from '../../services/creditMemoApi';
 import { formatCurrencySmartly } from '../../utils/formatters';
 import { formatToSheetDate } from '../../utils/time';
 import { InvoiceAR } from '../../utils/collection';
@@ -115,22 +115,15 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
         setTimeout(onClose, 200);
     };
 
+    // Kept while this window is open, so pressing Save again cannot record the payment twice.
+    const ticket = useRef(newTicket());
+
     // ── Submit ────────────────────────────────────────────────────────────────
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!isValid || isSubmitting) return;
 
         setIsSubmitting(true);
-
-        // The number is taken here, not when the window opens, so cancelling leaves no gap.
-        let rvNo: string;
-        try {
-            rvNo = await generateReceiptNo();
-        } catch (err: any) {
-            addToast(`Payment not recorded: ${err.message}`, 'error');
-            setIsSubmitting(false);
-            return;
-        }
 
         // Find a matching DO for this invoice (optional, populates DO No field)
         const matchingDO = deliveryOrders?.find(d => d['Inv No'] === invoice['Inv No']);
@@ -180,7 +173,6 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
         }
 
         const payload: Partial<Receipt> = {
-            'RV No': rvNo,
             'RV Date': formatToSheetDate(rvDate),
             'Inv No': invoice['Inv No'],
             'SO No': invoice['SO No'] || undefined,
@@ -211,56 +203,23 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
             'ItemsJSON': JSON.stringify(receiptItems),
         };
 
-        // Optimistic update — prepend immediately so Collection AR shrinks in the UI
-        const optimisticReceipt = payload as Receipt;
-        setReceipts(prev => prev ? [optimisticReceipt, ...prev] : [optimisticReceipt]);
-
+        // Receipt, journal entry and invoice status are saved together or not at all.
         try {
-            const saved = await createRecord('Receipts', payload) as Receipt;
-            // Replace optimistic with server record (in case server normalized fields)
-            setReceipts(prev => prev
-                ? prev.map(r => r['RV No'] === rvNo ? saved : r)
-                : [saved]
-            );
-
-            // Auto-post journal entry: DR Bank / CR AR gross (VAT was declared by
-            // the invoice JE; any deposit was already applied to AR by it too).
-            autoPostReceiptJournal({
-                rvNo,
-                entryDate: rvDate,
-                amount,
-                paymentMethod,
-                bankAccount: depositAccount || undefined,
+            const result = await recordPayment({
+                ticket: ticket.current,
+                receipt: payload,
+                invoice,
+                date: rvDate,
+                settles: !isPartial,
                 createdBy: currentUser?.Name || 'system',
-            }).catch(err => {
-                console.warn('[QuickPaymentModal] auto-post failed:', err);
-                addToast(`Receipt ${rvNo} saved, but its journal entry failed: ${err.message}`, 'error');
+                bankAccount: depositAccount || undefined,
             });
-
-            // Auto-complete: this payment settles the full balance, so flip the
-            // invoice to Completed and, for a service invoice created from a
-            // ticket, resolve the ticket too. Best-effort — a failure here must
-            // not undo the recorded payment.
-            if (!isPartial) {
-                const done = await completeSettledInvoice(invoice, {
-                    setInvoices,
-                    setServiceTickets,
-                    updateInvoiceStatus: invNo => updateRecord('Invoices', invNo, { 'Status': 'Completed' }).then(() => undefined),
-                });
-                if (done.completed) addToast(`Invoice ${invoice['Inv No']} marked Completed`, 'success');
-                if (done.ticketNo) addToast(`Service ticket ${done.ticketNo} marked Resolved`, 'success');
-                if (done.error) {
-                    console.warn('[QuickPaymentModal] auto-complete failed:', done.error);
-                    addToast(`Payment saved, but auto-completing the invoice failed: ${done.error}`, 'error');
-                }
-            }
-
-            addToast(
-                isPartial
-                    ? `Partial payment recorded · ${rvNo}`
-                    : `Payment recorded · ${rvNo}`,
-                'success'
-            );
+            const { rvNo } = result;
+            setReceipts(prev => [result.receipt, ...(prev ?? []).filter(r => r['RV No'] !== rvNo)]);
+            applyPaymentToLists(result, invoice['Inv No'], { setInvoices, setServiceTickets });
+            if (result.completed) addToast(`Invoice ${invoice['Inv No']} marked Completed`, 'success');
+            if (result.ticketNo) addToast(`Service ticket ${result.ticketNo} marked Resolved`, 'success');
+            addToast(isPartial ? `Partial payment recorded · ${rvNo}` : `Payment recorded · ${rvNo}`, 'success');
             setIsShowing(false);
             setTimeout(() => {
                 onClose();
@@ -268,10 +227,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
                 handleNavigation({ view: 'receipts', action: 'view', id: rvNo });
             }, 200);
         } catch (err: any) {
-            // Revert optimistic on failure
-            setReceipts(prev => prev ? prev.filter(r => r['RV No'] !== rvNo) : null);
-            await releaseReceiptNoIfUnused(rvNo).catch(() => { /* the number stays used */ });
-            addToast(`Failed to record payment: ${err.message}`, 'error');
+            addToast(`Payment not recorded: ${err.message}`, 'error');
             setIsSubmitting(false);
         }
     };

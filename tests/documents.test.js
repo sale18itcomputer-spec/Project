@@ -38,11 +38,12 @@ test('a number that was used, or overtaken, is never given back', async () => {
     assert.equal(db.rows('document_sequences')[0].last_seq, 88);
 });
 
-test('payment windows take the receipt number when saving, not when opening', () => {
+test('payment windows leave the receipt number to the save itself', () => {
     for (const name of ['QuickPaymentModal', 'ApplyCreditModal']) {
         const source = fs.readFileSync(path.join(ROOT, `components/modals/${name}.tsx`), 'utf8');
         assert.ok(!source.includes('next_document_seq'), name);
-        assert.ok(source.indexOf('generateReceiptNo()') > source.search(/const handle(Submit|Apply|Confirm)\w* = async/), name);
+        assert.ok(!source.includes('generateReceiptNo'), name);
+        assert.ok(source.indexOf('recordPayment({') > source.indexOf('const handleSubmit = async'), name);
     }
 });
 

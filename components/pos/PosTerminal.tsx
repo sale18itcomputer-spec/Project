@@ -20,6 +20,8 @@ import {
   Banknote, CreditCard, QrCode, ArrowLeftRight, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
+import { takeStock } from '@/services/stock';
+import { parseSerials } from '@/utils/serials';
 
 const PAYMENT_METHODS: PosPaymentMethod[] = ['Cash', 'ABA', 'KHQR', 'Card', 'Bank Transfer'];
 
@@ -312,42 +314,14 @@ const PosTerminal: React.FC = () => {
           const brand = normalizeBrand((item.itemCode && brandMap.get(item.itemCode)) || item.brand || 'Other Accessories');
           brandTotals[brand] = (brandTotals[brand] ?? 0) + item.amount;
 
-          // Inventory lookup + deduction
-          let invRows: any[] | null = null;
-          if (item.itemCode) {
-            const { data } = await supabase
-              .from('inventory')
-              .select('id, qty, unit_price, brand')
-              .eq('status', 'In Stock')
-              .gt('qty', 0)
-              .eq('code', item.itemCode)
-              .or(taxTypeOrFilter(wantTax))
-              .order('created_at', { ascending: true })
-              .limit(1);
-            invRows = data;
-          }
-          if ((!invRows || invRows.length === 0) && item.modelName) {
-            const { data } = await supabase
-              .from('inventory')
-              .select('id, qty, unit_price, brand')
-              .eq('status', 'In Stock')
-              .gt('qty', 0)
-              .ilike('model_name', `%${item.modelName}%`)
-              .or(taxTypeOrFilter(wantTax))
-              .order('created_at', { ascending: true })
-              .limit(1);
-            invRows = data;
-          }
-          if (invRows && invRows.length > 0) {
-            const inv = invRows[0];
-            const newQty = Math.max(0, Number(inv.qty) - item.qty);
-            await supabase
-              .from('inventory')
-              .update({ qty: newQty, status: newQty <= 0 ? 'Out of Stock' : 'In Stock' })
-              .eq('id', inv.id);
-            const unitCost = Number(inv.unit_price) || 0;
+          // Out of stock: from the purchase each serial came in, then from the oldest purchase onward.
+          if (item.itemCode || item.modelName) {
+            const { takes } = await takeStock({
+              docNo: invNo, code: item.itemCode, model: item.modelName, qty: item.qty,
+              serials: parseSerials(item.serialNumber), taxFilter: taxTypeOrFilter(wantTax), by: session.createdBy,
+            });
             // Free / zero-cost stock still leaves inventory: journal it too (at $0.00).
-            costItems.push({ brand, qty: item.qty, unit_price: unitCost, label: item.itemCode || item.modelName });
+            for (const t of takes) costItems.push({ brand, qty: t.qty, unit_price: t.unitCost, label: item.itemCode || item.modelName });
           }
         }
 

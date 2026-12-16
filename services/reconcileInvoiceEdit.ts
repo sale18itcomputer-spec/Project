@@ -7,6 +7,7 @@ import {
 } from './accountingApi';
 import { wantTaxType, taxTypeOrFilter } from './inventoryApi';
 import { parseSerials } from '../utils/serials';
+import { returnStock, takeStock } from './stock';
 
 /**
  * Delta reconciliation for edits to an ALREADY-ISSUED invoice.
@@ -108,6 +109,8 @@ function collect(list: any[], brandByCode: Map<string, string>): Collected {
 export interface EditDelta {
     /** Net qty change per leaf code (>0 deduct, <0 restore). */
     qtyDeltas: { code?: string; model?: string; brand: string; delta: number }[];
+    /** Products whose units move: a changed quantity, or a serial replaced by another one. */
+    units: { code?: string; model?: string; brand: string; delta: number; added: string[]; removed: string[] }[];
     /** Serials present in new but not old — to mark Sold. */
     addedSerials: { serial: string; info: SerialInfo }[];
     /** Serials present in old but not new — to revert to In Stock. */
@@ -138,6 +141,25 @@ export function computeInvoiceEditDelta(oldItems: any[], newItems: any[], brandB
     const removedSerials: string[] = [];
     for (const [serial] of oldC.serials) if (!newC.serials.has(serial)) removedSerials.push(serial);
 
+    const bySerialKey = (list: { serial: string; info: SerialInfo }[]) => {
+        const groups = new Map<string, string[]>();
+        for (const { serial, info } of list) {
+            const key = keyOf(info.code, info.model);
+            groups.set(key, [...(groups.get(key) ?? []), serial]);
+        }
+        return groups;
+    };
+    const addedBy = bySerialKey(addedSerials);
+    const removedBy = bySerialKey(removedSerials.map(serial => ({ serial, info: oldC.serials.get(serial)! })));
+    const units: EditDelta['units'] = [];
+    for (const key of allKeys) {
+        const info = newC.qtyByKey.get(key) || oldC.qtyByKey.get(key)!;
+        const delta = (newC.qtyByKey.get(key)?.qty || 0) - (oldC.qtyByKey.get(key)?.qty || 0);
+        const added = addedBy.get(key) ?? [], removed = removedBy.get(key) ?? [];
+        if (delta === 0 && !(added.length && removed.length)) continue;
+        units.push({ code: info.code, model: info.model, delta, added, removed, brand: normalizeBrand((info.code && brandByCode.get(info.code)) || info.brand || 'Other Accessories') });
+    }
+
     const revDeltaByBrand: Record<string, number> = {};
     const revBrands = new Set<string>([...oldC.amountByBrand.keys(), ...newC.amountByBrand.keys()]);
     for (const b of revBrands) {
@@ -145,7 +167,7 @@ export function computeInvoiceEditDelta(oldItems: any[], newItems: any[], brandB
         if (Math.abs(d) > 0.005) revDeltaByBrand[b] = d;
     }
 
-    return { qtyDeltas, addedSerials, removedSerials, revDeltaByBrand };
+    return { qtyDeltas, units, addedSerials, removedSerials, revDeltaByBrand };
 }
 
 // ── Batched serial writers ──────────────────────────────────────────────────
@@ -282,71 +304,24 @@ export async function reconcileIssuedInvoiceEdit(params: {
     const cogsDeltaByBrand = new Map<string, number>(); // brand → signed cost delta
     // Zero-cost (free) stock that moved: no amount to post, but the item must still show in the journal.
     const zeroCostMoves: { brand: string; label: string; qty: number }[] = []; // qty > 0 issued, < 0 returned
-    let lastMatched = false as boolean; // set by deductFIFO / restock: did a stock lot actually match?
 
     // ── 1. Inventory qty delta (per code) ──────────────────────────────────
     const wantTax = params.anyStock ? 'ANY' as const : wantTaxType(params.isVAT); // only draw stock of this tax type (or unclassified); Commercial draws either
-    const deductFIFO = async (code: string | undefined, model: string | undefined, qty: number): Promise<number> => {
-        // Returns the unit_price of the lot deducted (for COGS), 0 if none matched.
-        let rows: any[] | null = null;
-        if (code) {
-            const { data } = await supabase.from('inventory')
-                .select('id, qty, unit_price').eq('status', 'In Stock').gt('qty', 0)
-                .eq('code', code).or(taxTypeOrFilter(wantTax)).order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        if ((!rows || !rows.length) && model) {
-            const { data } = await supabase.from('inventory')
-                .select('id, qty, unit_price').eq('status', 'In Stock').gt('qty', 0)
-                .ilike('model_name', `%${model}%`).or(taxTypeOrFilter(wantTax)).order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        lastMatched = !!(rows && rows.length);
-        if (!rows || !rows.length) return 0;
-        const lot = rows[0];
-        const newQty = Math.max(0, Number(lot.qty) - qty);
-        await supabase.from('inventory').update({
-            qty: newQty, status: newQty <= 0 ? 'Out of Stock' : 'In Stock',
-        }).eq('id', lot.id);
-        inventoryChanged = true;
-        return Number(lot.unit_price) || 0;
-    };
-
-    const restock = async (code: string | undefined, model: string | undefined, qty: number): Promise<number> => {
-        // Adds qty back to the oldest matching lot (any status); returns its unit_price.
-        let rows: any[] | null = null;
-        if (code) {
-            const { data } = await supabase.from('inventory')
-                .select('id, qty, unit_price').eq('code', code)
-                .order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        if ((!rows || !rows.length) && model) {
-            const { data } = await supabase.from('inventory')
-                .select('id, qty, unit_price').ilike('model_name', `%${model}%`)
-                .order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        lastMatched = !!(rows && rows.length);
-        if (!rows || !rows.length) return 0;
-        const lot = rows[0];
-        const newQty = Number(lot.qty) + qty;
-        await supabase.from('inventory').update({
-            qty: newQty, status: newQty > 0 ? 'In Stock' : 'Out of Stock',
-        }).eq('id', lot.id);
-        inventoryChanged = true;
-        return Number(lot.unit_price) || 0;
-    };
-
-    for (const { code, model, brand, delta: d } of delta.qtyDeltas) {
-        if (d > 0) {
-            const unitCost = await deductFIFO(code, model, d);
-            if (unitCost > 0) cogsDeltaByBrand.set(brand, (cogsDeltaByBrand.get(brand) || 0) + unitCost * d);
-            else if (lastMatched) zeroCostMoves.push({ brand, label: code || model || 'item', qty: d });
-        } else {
-            const unitCost = await restock(code, model, -d);
-            if (unitCost > 0) cogsDeltaByBrand.set(brand, (cogsDeltaByBrand.get(brand) || 0) + unitCost * d); // d<0 → negative
-            else if (lastMatched) zeroCostMoves.push({ brand, label: code || model || 'item', qty: d });
+    for (const { code, model, brand, delta: d, added, removed } of delta.units) {
+        // A replaced serial goes back to its own purchase and the new one leaves its own, even when
+        // the quantity stays the same. Other returned units go back where this invoice took them
+        // from; other added units come from the oldest purchase onward.
+        const swapped = d >= 0 ? (added.length ? removed.length : 0) : added.length;
+        const back = Math.max(0, -d) + swapped, out = Math.max(0, d) + swapped;
+        const where = { docNo: params.invNo, code, model, by: params.createdBy };
+        const returned = back > 0 ? await returnStock({ ...where, qty: back, serials: removed }) : [];
+        const taken = out > 0 ? (await takeStock({ ...where, qty: out, serials: added, taxFilter: taxTypeOrFilter(wantTax) })).takes : [];
+        if (returned.length || taken.length) inventoryChanged = true;
+        for (const [moves, sign] of [[returned, -1], [taken, 1]] as const) {
+            for (const m of moves) {
+                if (m.unitCost > 0) cogsDeltaByBrand.set(brand, (cogsDeltaByBrand.get(brand) || 0) + sign * m.unitCost * m.qty);
+                else if (d !== 0) zeroCostMoves.push({ brand, label: code || model || 'item', qty: sign * m.qty });
+            }
         }
     }
 
@@ -510,27 +485,10 @@ export async function voidInvoice(params: {
 
     let restocked = false;
     // 1a. Restore inventory qty for every line (all deltas are removals → d < 0).
-    for (const { code, model, delta: d } of delta.qtyDeltas) {
+    for (const { code, model, delta: d, removed } of delta.units) {
         if (d >= 0) continue;
-        const qty = -d;
-        let rows: any[] | null = null;
-        if (code) {
-            const { data } = await supabase.from('inventory')
-                .select('id, qty').eq('code', code)
-                .order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        if ((!rows || !rows.length) && model) {
-            const { data } = await supabase.from('inventory')
-                .select('id, qty').ilike('model_name', `%${model}%`)
-                .order('created_at', { ascending: true }).limit(1);
-            rows = data;
-        }
-        if (!rows || !rows.length) continue;
-        const lot = rows[0];
-        const newQty = Number(lot.qty) + qty;
-        await supabase.from('inventory').update({ qty: newQty, status: newQty > 0 ? 'In Stock' : 'Out of Stock' }).eq('id', lot.id);
-        restocked = true;
+        const returned = await returnStock({ docNo: params.invNo, code, model, qty: -d, serials: removed, by: params.createdBy });
+        if (returned.length) restocked = true;
     }
 
     // 1b. Revert every serial to In Stock — but only units still linked to THIS

@@ -168,6 +168,13 @@ function stampedPayload(table: string, payload: any): any {
     return payload;
 }
 
+/** A row ready to be stored: the same cleaning createRecord does. For saves that go through saveAll. */
+export const prepareRow = (sheetName: string, payload: any, isB2B?: boolean): any => {
+    const table = resolveTable(sheetName, isB2B);
+    if (!table) throw new Error(`No table mapping for "${sheetName}"`);
+    return stampedPayload(table, cleanPayload(sheetName, payload));
+};
+
 // ── Generic CRUD ──────────────────────────────────────────────────────────────
 
 export const createRecord = async (sheetName: string, payload: any, isB2B?: boolean) => {
