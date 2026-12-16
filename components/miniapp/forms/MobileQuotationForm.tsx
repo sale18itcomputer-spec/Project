@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { createRecord, updateRecord } from '@/services/api';
 import { defaultQuoteValidity, formatToSheetDate, formatToInputDate } from '@/utils/time';
+import { paymentTermOptions } from '@/utils/standardLists';
 import {
     MobileFormHeader, MobileFormSection, MobileField,
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
@@ -229,7 +230,7 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
                         <MobileInput type="email" value={doc['Contact Email']} onChange={v => set('Contact Email', v)} placeholder="Email" />
                     </MobileField>
                     <MobileField label="Payment Term" last={false}>
-                        <MobileInput value={doc['Payment Term']} onChange={v => set('Payment Term', v)} placeholder="e.g. Net 30" />
+                        <MobileSelect value={doc['Payment Term']} onChange={v => set('Payment Term', v)} options={paymentTermOptions(doc['Payment Term'])} placeholder="Choose a term" />
                     </MobileField>
                     <MobileField label="Address" last={true}>
                         <MobileTextarea value={doc['Company Address']} onChange={v => set('Company Address', v)} placeholder="Company address" rows={2} />

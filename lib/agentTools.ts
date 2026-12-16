@@ -63,7 +63,7 @@ const readTools: AgentTool[] = [
     },
     run: async ({ query }, { supabase }) => {
       const { data, error } = await supabase
-        .from('companies').select('*')
+        .from('companies').select('*').is('merged_into', null)
         .ilike('Company Name', `%${str(query)}%`).limit(10);
       if (error) throw new Error(error.message);
       return data;
@@ -82,7 +82,7 @@ const readTools: AgentTool[] = [
       required: ['query'],
     },
     run: async ({ query, company }, { supabase }) => {
-      let q = supabase.from('contacts').select('*');
+      let q = supabase.from('contacts').select('*').is('merged_into', null);
       if (str(company)) q = q.ilike('Company Name', `%${str(company)}%`);
       if (str(query)) q = q.ilike('Name', `%${str(query)}%`);
       const { data, error } = await q.limit(10);
@@ -448,7 +448,7 @@ const documentTools: AgentTool[] = [
       const { itemsJSON, subTotal, vat, grand, isVat } = buildDocItems(items, taxType);
       const today = new Date().toISOString().slice(0, 10);
       const validity = defaultQuoteValidity();
-      const { data: co } = await supabase.from('companies').select('*').ilike('Company Name', str(companyName)).limit(1);
+      const { data: co } = await supabase.from('companies').select('*').is('merged_into', null).ilike('Company Name', str(companyName)).limit(1);
       const company: any = co?.[0];
       const payload: Record<string, any> = {
         'Quote No': quoteNo, 'Quote Date': today, 'Validity Date': validity,
@@ -550,7 +550,7 @@ const documentTools: AgentTool[] = [
       if (!Array.isArray(items) || items.length === 0) throw new Error('At least one item is required');
       const soNo = await nextDocNo(supabase, 'sale_orders', 'SO No', 'SO-');
       const { itemsJSON, subTotal, vat, grand, isVat } = buildDocItems(items, taxType);
-      const { data: co } = await supabase.from('companies').select('*').ilike('Company Name', str(companyName)).limit(1);
+      const { data: co } = await supabase.from('companies').select('*').is('merged_into', null).ilike('Company Name', str(companyName)).limit(1);
       const company: any = co?.[0];
       const payload: Record<string, any> = {
         'SO No': soNo, 'SO Date': new Date().toISOString().slice(0, 10),

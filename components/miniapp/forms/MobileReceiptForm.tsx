@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { createRecord, updateRecord } from '@/services/api';
 import { formatToSheetDate, formatToInputDate } from '@/utils/time';
+import { paymentTermOptions } from '@/utils/standardLists';
 import {
     MobileFormHeader, MobileFormSection, MobileField,
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
@@ -287,7 +288,7 @@ export default function MobileReceiptForm({ onBack, existingReceipt, initialData
                         <MobileInput value={doc['DO No']} onChange={v => set('DO No', v)} placeholder="DO No." />
                     </MobileField>
                     <MobileField label="Payment Term" last={true}>
-                        <MobileInput value={doc['Payment Term']} onChange={v => set('Payment Term', v)} placeholder="e.g. Net 30" />
+                        <MobileSelect value={doc['Payment Term']} onChange={v => set('Payment Term', v)} options={paymentTermOptions(doc['Payment Term'])} placeholder="Choose a term" />
                     </MobileField>
                 </MobileFormSection>
 

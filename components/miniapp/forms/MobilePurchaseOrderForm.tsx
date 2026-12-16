@@ -14,6 +14,7 @@ import {
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
 } from './MobileFormBase';
 import NumericInput from '../../common/NumericInput';
+import { paymentTermOptions } from '@/utils/standardLists';
 // Accent follows the active theme (and the user's accent picker) instead
 // of the per-form hardcoded hex this file used to declare.
 const ACCENT = 'hsl(var(--primary))';
@@ -216,7 +217,7 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
                         <MobileSelect value={doc.tax_type} onChange={v => set('tax_type', v)} options={TAX_OPTIONS} placeholder="VAT" />
                     </MobileField>
                     <MobileField label="Payment Term" last={true}>
-                        <MobileInput value={doc.payment_term} onChange={v => set('payment_term', v)} placeholder="e.g. Net 30" />
+                        <MobileSelect value={doc.payment_term} onChange={v => set('payment_term', v)} options={paymentTermOptions(doc.payment_term)} placeholder="Choose a term" />
                     </MobileField>
                 </MobileFormSection>
 

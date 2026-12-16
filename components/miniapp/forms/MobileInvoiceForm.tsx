@@ -8,6 +8,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { createRecord, updateRecord, generateInvNo } from '@/services/api';
 import { findStockShortfalls, stockShortfallMessage } from '@/services/inventoryApi';
 import { formatToSheetDate, formatToInputDate, calcDueDate, dueDateForTerm } from '@/utils/time';
+import { paymentTermOptions } from '@/utils/standardLists';
 import {
     MobileFormHeader, MobileFormSection, MobileField,
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
@@ -309,7 +310,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
                         />
                     </MobileField>
                     <MobileField label="Payment Term" last={true}>
-                        <MobileInput value={doc['Payment Term']} onChange={v => set('Payment Term', v)} placeholder="e.g. Net 30" />
+                        <MobileSelect value={doc['Payment Term']} onChange={v => set('Payment Term', v)} options={paymentTermOptions(doc['Payment Term'])} placeholder="Choose a term" />
                     </MobileField>
                 </MobileFormSection>
 

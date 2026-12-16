@@ -27,6 +27,7 @@ import { ColumnWidthPopover } from './ColumnWidthPopover';
 import { readFormDraft, useFormDraft } from '../../../hooks/useFormDraft';
 import { findSerialProblem, parseSerials, type SerialLine } from '@/utils/serials';
 import { invoiceAlreadyMovedStock } from '@/utils/docRules';
+import { paymentTermOptions } from '@/utils/standardLists';
 
 const DO_STATUS_OPTIONS: DeliveryOrder['Status'][] = ['Pending', 'Delivered', 'Cancelled'];
 const CURRENCY_OPTIONS: ('USD' | 'KHR')[] = ['USD', 'KHR'];
@@ -764,7 +765,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                                     <FormSelect label="Status" name="Status" value={doc['Status'] || 'Pending'} options={DO_STATUS_OPTIONS} onChange={handleInputChange} />
                                     <FormSelect label="Currency" name="Currency" value={doc['Currency'] || 'USD'} options={CURRENCY_OPTIONS} onChange={handleInputChange} />
                                     <FormInput label="Delivery Date" name="Delivery Date" type="date" value={doc['Delivery Date'] || ''} onChange={handleInputChange} />
-                                    <FormInput label="Payment Term" name="Payment Term" value={doc['Payment Term'] || ''} onChange={handleInputChange} />
+                                    <FormSelect label="Payment Term" name="Payment Term" value={doc['Payment Term'] || ''} onChange={handleInputChange} options={paymentTermOptions(doc['Payment Term'] || '')} />
                                 </FormSection>
 
                                 <FormSection title="Customer Details">

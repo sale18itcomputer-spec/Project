@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { createSaleOrderSheet } from '@/services/api';
 import { formatToInputDate } from '@/utils/time';
+import { paymentTermOptions } from '@/utils/standardLists';
 import {
     MobileFormHeader, MobileFormSection, MobileField,
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
@@ -249,7 +250,7 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
                         <MobileSelect value={doc['Bill Invoice']} onChange={v => set('Bill Invoice', v)} options={BILL_INVOICE_OPTIONS} placeholder="VAT" />
                     </MobileField>
                     <MobileField label="Payment Term" last={false}>
-                        <MobileInput value={doc['Payment Term']} onChange={v => set('Payment Term', v)} placeholder="e.g. Net 30" />
+                        <MobileSelect value={doc['Payment Term']} onChange={v => set('Payment Term', v)} options={paymentTermOptions(doc['Payment Term'])} placeholder="Choose a term" />
                     </MobileField>
                     <MobileField label="Quote Ref" last={true}>
                         <MobileSearchSelect

@@ -64,6 +64,8 @@ exports.oldBugs = [
       now: 'QUOTE_VALIDITY_DAYS = 7', before: 'QUOTE_VALIDITY_DAYS = 0' },
     { name: 'dates shown as 8/11/2026', file: 'utils/time.ts',
       now: 'return `${d} ${MONTHS[m - 1]} ${y}`;', before: 'return `${m}/${d}/${y}`;' },
+    { name: 'linked duplicates still listed', file: 'services/api.ts',
+      now: "query.is('merged_into', null)", before: 'query' },
     { name: 'Commercial Invoice becomes NON-VAT', file: 'lib/docTaxType.ts',
       now: "isCommercialDoc(t) ? COMMERCIAL : isVatDoc(t)", before: 'isVatDoc(t)' },
     { name: 'deposit link dropped before the screen', file: 'schemas.ts',

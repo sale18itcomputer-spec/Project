@@ -82,6 +82,28 @@ test('every date on screen looks like 18 Aug 2026', () => {
     assert.deepEqual([...own, ...byHand].map(f => path.relative(ROOT, f)), []);
 });
 
+test('a duplicate linked to another record is no longer listed', async () => {
+    const { load } = startApp({
+        companies: [{ 'Company ID': 'C1', 'Company Name': 'Alpha' }, { 'Company ID': 'C2', 'Company Name': 'ALPHA', merged_into: 'C1' }],
+        vendors: [{ id: 'V1' }],
+    });
+    const { readRecords } = load('services/api');
+    assert.deepEqual((await readRecords('Company List', false)).map(c => c['Company ID']), ['C1']);
+    assert.equal((await readRecords('Vendors', false)).length, 1);
+});
+
+test('payment terms are chosen from one list, on every form', () => {
+    const { PAYMENT_TERMS, paymentTermOptions, brandOptions } = startApp().load('utils/standardLists');
+    assert.deepEqual(paymentTermOptions('COD'), [...PAYMENT_TERMS]);
+    assert.equal(paymentTermOptions('Credit 45days')[0], 'Credit 45days', "a customer's special term stays selectable");
+    assert.deepEqual(brandOptions([{ Brand: 'MSI' }, { Brand: 'ASUS' }, { Brand: 'MSI ' }, { Brand: null }]), ['ASUS', 'MSI']);
+    for (const dir of ['components/features/sales', 'components/features/sales/invoice', 'components/miniapp/forms']) {
+        for (const f of fs.readdirSync(path.join(ROOT, dir)).filter(n => n.endsWith('.tsx'))) {
+            assert.doesNotMatch(fs.readFileSync(path.join(ROOT, dir, f), 'utf8'), /<(FormInput|MobileInput)[^>\n]*Payment Term/, f);
+        }
+    }
+});
+
 test('a Commercial Invoice never turns into a NON-VAT one', () => {
     const { carryTaxType } = startApp().load('lib/docTaxType');
     assert.deepEqual(['VAT', 'Yes', 'Commercial Invoice', 'NON-VAT', undefined].map(carryTaxType), ['VAT', 'VAT', 'Commercial Invoice', 'NON-VAT', 'NON-VAT']);

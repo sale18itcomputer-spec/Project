@@ -9,6 +9,7 @@ import { supabase } from '../../../lib/supabase';
 import { syncInventorySerialToPurchaseOrder } from '../../../services/inventoryApi';
 import { FormSection, FormInput, FormSelect, FormTextarea, FormDisplay } from '../../common/FormControls';
 import { Check } from 'lucide-react';
+import { brandOptions, CATEGORIES } from '@/utils/standardLists';
 
 const INVENTORY_STATUS_OPTIONS = ['In Stock', 'Reserved', 'Out of Stock'] as const;
 const INVENTORY_CURRENCY_OPTIONS = ['USD', 'KHR'] as const;
@@ -24,7 +25,7 @@ interface InventoryWindowContentProps {
  * navigation — independent of whichever page called openWindow().
  */
 const InventoryWindowContent: React.FC<InventoryWindowContentProps> = ({ windowId, itemId }) => {
-    const { inventoryItems, setInventoryItems } = useData();
+    const { inventoryItems, setInventoryItems, pricelist } = useData();
     const { addToast } = useToast();
     const { closeWindow, updateWindow } = useWindowManager();
 
@@ -103,9 +104,9 @@ const InventoryWindowContent: React.FC<InventoryWindowContentProps> = ({ windowI
     return (
         <form id={`edit-inventory-form-${windowId}`} onSubmit={handleSubmit} className="space-y-6">
             <FormSection title="Item Details">
-                <FormInput name="category" label="Category" value={formData.category} onChange={handleChange} placeholder="e.g. Components & Parts" />
+                <FormInput name="category" label="Category" value={formData.category} onChange={handleChange} placeholder="e.g. Components & Parts" list="category-choices" datalistOptions={CATEGORIES} />
                 <FormInput name="code" label="Code" value={formData.code} onChange={handleChange} placeholder="e.g. ABC-123" />
-                <FormInput name="brand" label="Brand" value={formData.brand} onChange={handleChange} placeholder="e.g. ASUS" />
+                <FormInput name="brand" label="Brand" value={formData.brand} onChange={handleChange} placeholder="e.g. ASUS" list="brand-choices" datalistOptions={brandOptions(pricelist)} />
                 <FormInput name="model_name" label="Model" value={formData.model_name} onChange={handleChange} placeholder="e.g. ROG Strix B650" />
                 <FormInput name="serial_number" label="Serial Number" value={formData.serial_number} onChange={handleChange} placeholder="Device serial (comma-separate if more than one)" />
                 <FormTextarea name="description" label="Description" value={formData.description} onChange={handleChange} rows={3} />

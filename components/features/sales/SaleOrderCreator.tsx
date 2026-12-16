@@ -28,6 +28,7 @@ import { ColumnWidthPopover } from "./ColumnWidthPopover";
 import { readFormDraft, useFormDraft } from "../../../hooks/useFormDraft";
 import type { BuildComponent } from "./invoice/types";
 import { carryTaxType } from "../../../lib/docTaxType";
+import { paymentTermOptions } from '@/utils/standardLists';
 
 interface SaleOrderCreatorProps {
     onBack: () => void;
@@ -1034,7 +1035,7 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
                                     <FormSelect label="Status" name="Status" value={saleOrder.Status || 'Pending'} onChange={handleHeaderChange} options={STATUS_OPTIONS} />
                                     <FormSelect label="Bill Invoice" name="Bill Invoice" value={saleOrder['Bill Invoice'] || 'VAT'} onChange={handleHeaderChange} options={BILL_INVOICE_OPTIONS} />
                                     <FormSelect label="Currency" name="Currency" value={saleOrder.Currency || 'USD'} onChange={handleHeaderChange} options={CURRENCY_OPTIONS} />
-                                    <FormInput label="Payment Term" name="Payment Term" value={saleOrder['Payment Term'] || ''} onChange={handleHeaderChange} />
+                                    <FormSelect label="Payment Term" name="Payment Term" value={saleOrder['Payment Term'] || ''} onChange={handleHeaderChange} options={paymentTermOptions(saleOrder['Payment Term'] || '')} />
                                 </FormSection>
 
                                 <FormSection title="Customer Information">

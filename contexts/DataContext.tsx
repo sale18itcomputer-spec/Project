@@ -496,7 +496,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const { setter, headers, primaryKey } = config;
 
-        if (eventType === 'INSERT') {
+        // A duplicate that has been linked to another record leaves the lists.
+        const merged = eventType !== 'DELETE' && !!(newRecord as any)?.merged_into;
+        if (merged) {
+          setter(prev => prev ? prev.filter(r => r[primaryKey] !== (newRecord as any)[primaryKey]) : prev);
+
+        } else if (eventType === 'INSERT') {
           const item = normalize([newRecord], headers)[0];
           setter(prev => {
             if (!prev) return [item];

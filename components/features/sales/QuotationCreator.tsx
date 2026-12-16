@@ -27,6 +27,7 @@ import { ScrollArea } from "../../ui/scroll-area";
 import { useToast } from "../../../contexts/ToastContext";
 import { readFormDraft, useFormDraft } from "../../../hooks/useFormDraft";
 import SearchInput from '../../common/SearchInput';
+import { paymentTermOptions } from '@/utils/standardLists';
 
 interface QuotationCreatorProps {
     onBack: () => void;
@@ -1455,7 +1456,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
                                         <FormSelect name="Tax Type" label="Tax Type" value={quote['Tax Type']} onChange={handleHeaderChange} options={TAX_TYPE_OPTIONS} />
                                         <FormInput name="Quote Date" label="Quote Date" value={quote['Quote Date']} onChange={handleHeaderChange} type="date" required />
                                         <FormInput name="Validity Date" label="Validity" value={quote['Validity Date']} onChange={handleHeaderChange} type="date" required />
-                                        <FormInput name="Payment Term" label="Payment Term" value={quote['Payment Term']} onChange={handleHeaderChange} />
+                                        <FormSelect name="Payment Term" label="Payment Term" value={quote['Payment Term']} onChange={handleHeaderChange} options={paymentTermOptions(quote['Payment Term'])} />
                                         <FormInput name="Stock Status" label="Stock Status" value={quote['Stock Status']} onChange={handleHeaderChange} />
                                         {quote.Status !== 'Open' && <FormTextarea name="Reason" label="Reason" value={quote.Reason} onChange={handleHeaderChange} rows={2} />}
                                     </FormSection>

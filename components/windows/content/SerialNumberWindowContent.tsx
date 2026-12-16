@@ -11,6 +11,7 @@ import { FormSection, FormInput, FormTextarea } from '@/components/common/FormCo
 import SearchableSelect from '@/components/common/SearchableSelect';
 import ConfirmationModal from '@/components/modals/ConfirmationModal';
 import { Check, Trash2, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { brandOptions } from '@/utils/standardLists';
 
 const STATUS_OPTIONS = ['Active', 'In Service', 'Returned', 'Written Off', 'Retired'] as const;
 const STOCK_STATUS_OPTIONS = ['In Stock', 'Sold'] as const;
@@ -288,7 +289,7 @@ const SerialNumberWindowContent: React.FC<SerialNumberWindowContentProps> = ({
                 <FormSection title="Serial Number Details">
                     <FormInput name="serial_number" label="Serial Number" value={formData.serial_number} onChange={handleChange} required />
                     <div className="grid grid-cols-2 gap-4">
-                        <FormInput name="brand" label="Brand" value={formData.brand} onChange={handleChange} />
+                        <FormInput name="brand" label="Brand" value={formData.brand} onChange={handleChange} list="brand-choices" datalistOptions={brandOptions(pricelist)} />
                         <FormInput name="model_name" label="Model" value={formData.model_name} onChange={handleChange} />
                     </div>
                     <FormTextarea name="description" label="Description" value={formData.description} onChange={handleChange} />

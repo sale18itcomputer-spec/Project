@@ -20,8 +20,8 @@ import ConfirmationModal from '@/components/modals/ConfirmationModal';
 import EmptyState from '@/components/common/EmptyState';
 import Spinner from '@/components/common/Spinner';
 import { parseSheetValue } from '@/utils/formatters';
+import { PAYMENT_TERMS } from '@/utils/standardLists';
 
-const PAYMENT_TERM_PRESETS = ['COD', 'Credit 7days', 'Credit 14days', 'Credit 21days', 'Credit 30days', 'Credit 14days after delivery', 'Credit 30days after delivery'];
 
 const getTodayDateString = () => {
     const today = new Date();
@@ -250,7 +250,7 @@ const CompanyWindowContent: React.FC<CompanyWindowContentProps> = ({ windowId, c
                             className="block w-full px-3.5 py-2.5 bg-input border border-border rounded-lg text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:bg-background focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 sm:text-sm transition-colors duration-150 hover:border-muted-foreground/40"
                         />
                         <datalist id={`payment-terms-${windowId}`}>
-                            {PAYMENT_TERM_PRESETS.map(t => <option key={t} value={t} />)}
+                            {PAYMENT_TERMS.map(t => <option key={t} value={t} />)}
                         </datalist>
                     </div>
                     <div className="md:col-span-2">

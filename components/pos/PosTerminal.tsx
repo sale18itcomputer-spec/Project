@@ -260,7 +260,7 @@ const PosTerminal: React.FC = () => {
         'Contact Name': session.contactName || '',
         'Phone Number': session.phoneNumber || '',
         'Amount':       grandTotal,
-        'Taxable':      session.taxType === 'VAT' ? 'Yes' : 'No',
+        'Taxable':      session.taxType === 'VAT' ? 'VAT' : 'NON-VAT',
         'Tax Type':     session.taxType,
         'Status':       'Completed',
         'Currency':     session.currency,

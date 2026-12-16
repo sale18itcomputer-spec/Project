@@ -11,6 +11,7 @@ import { createRecord, updateRecord, deleteRecord } from '../../../services/api'
 import { FormSection, FormInput, FormTextarea, FormSelect, FormDisplay } from '../../common/FormControls';
 import ConfirmationModal from '../../modals/ConfirmationModal';
 import { Check, Pencil, Trash2 } from 'lucide-react';
+import { brandOptions, CATEGORIES } from '@/utils/standardLists';
 
 const STATUS_OPTIONS = ['Available', 'Pre-Order', 'Out of Stock'];
 
@@ -177,9 +178,9 @@ const PricelistWindowContent: React.FC<PricelistWindowContentProps> = ({ windowI
                         ? <FormDisplay label="Code" value={formData.Code} />
                         : <FormInput name="Code" label="Code" value={formData.Code} onChange={handleChange} required />
                     }
-                    {isReadOnly ? <FormDisplay label="Brand" value={formData.Brand} /> : <FormInput name="Brand" label="Brand" value={formData.Brand} onChange={handleChange} />}
+                    {isReadOnly ? <FormDisplay label="Brand" value={formData.Brand} /> : <FormInput name="Brand" label="Brand" value={formData.Brand} onChange={handleChange} list="Brand-choices" datalistOptions={brandOptions(pricelist)} />}
                     {isReadOnly ? <FormDisplay label="Model" value={formData.Model} /> : <FormInput name="Model" label="Model" value={formData.Model} onChange={handleChange} />}
-                    {isReadOnly ? <FormDisplay label="Category" value={formData.Category} /> : <FormInput name="Category" label="Category" value={formData.Category} onChange={handleChange} />}
+                    {isReadOnly ? <FormDisplay label="Category" value={formData.Category} /> : <FormInput name="Category" label="Category" value={formData.Category} onChange={handleChange} list="Category-choices" datalistOptions={CATEGORIES} />}
                     {isReadOnly ? <FormDisplay label="Description" value={formData.Description} multiline /> : <FormTextarea name="Description" label="Description" value={formData.Description} onChange={handleChange} />}
                     {isReadOnly ? <FormDisplay label="Promotion" value={formData.Promotion || '-'} /> : <FormInput name="Promotion" label="Promotion" value={formData.Promotion} onChange={handleChange} />}
                 </FormSection>

@@ -198,6 +198,9 @@ export const createRecord = async (sheetName: string, payload: any, isB2B?: bool
 // window doesn't contain them.
 const PAGE_SIZE = 1000;
 
+/** Lists where a duplicate can be linked to the record to use (`merged_into`). It stays saved but is not listed. */
+const HAS_MERGED = new Set(['companies', 'contacts']);
+
 export const readRecords = async <T extends object>(sheetName: string, isB2B?: boolean): Promise<T[]> => {
     const table = resolveTable(sheetName, isB2B);
     if (!table) throw new Error(`No table mapping for "${sheetName}"`);
@@ -207,9 +210,11 @@ export const readRecords = async <T extends object>(sheetName: string, isB2B?: b
     // First page also fetches the total row count so we can fire the remaining
     // pages in parallel instead of waiting for each one sequentially. For small
     // tables (< PAGE_SIZE rows) this is a single round-trip.
-    const { data: firstData, count, error: firstErr } = await supabase
+    const listed = <Q extends { is: (column: string, value: null) => Q }>(query: Q): Q =>
+        HAS_MERGED.has(table) ? query.is('merged_into', null) : query;
+    const { data: firstData, count, error: firstErr } = await listed(supabase
         .from(table)
-        .select('*', { count: 'estimated' })
+        .select('*', { count: 'estimated' }))
         .order(orderColumn, { ascending: false })
         .range(0, PAGE_SIZE - 1);
 
@@ -233,9 +238,9 @@ export const readRecords = async <T extends object>(sheetName: string, isB2B?: b
     for (let from = PAGE_SIZE; from < total; from += PAGE_SIZE) {
         pageRequests.push(
             Promise.resolve(
-                supabase
+                listed(supabase
                     .from(table)
-                    .select('*')
+                    .select('*'))
                     .order(orderColumn, { ascending: false })
                     .range(from, from + PAGE_SIZE - 1)
             ),

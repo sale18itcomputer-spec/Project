@@ -20,6 +20,7 @@ import { parseSheetValue } from "../../utils/formatters";
 import { useToast } from "../../contexts/ToastContext";
 import ResizableModal from "./ResizableModal";
 import Spinner from "../common/Spinner";
+import { PAYMENT_TERMS } from '@/utils/standardLists';
 
 interface NewCompanyModalProps {
     isOpen: boolean;
@@ -33,15 +34,6 @@ interface NewCompanyModalProps {
     onSaveSuccess?: (newCompany: Company) => void;
 }
 
-const PAYMENT_TERM_PRESETS = [
-    'COD',
-    'Credit 7days',
-    'Credit 14days',
-    'Credit 21days',
-    'Credit 30days',
-    'Credit 14days after delivery',
-    'Credit 30days after delivery',
-];
 
 const getTodayDateString = () => {
     const today = new Date();
@@ -327,7 +319,7 @@ const NewCompanyModal: React.FC<NewCompanyModalProps> = ({ isOpen, onClose, exis
                                     placeholder="Select or type a payment term"
                                 />
                                 <datalist id="payment-terms-list">
-                                    {PAYMENT_TERM_PRESETS.map(term => <option key={term} value={term} />)}
+                                    {PAYMENT_TERMS.map(term => <option key={term} value={term} />)}
                                 </datalist>
                             </div>
                         )}

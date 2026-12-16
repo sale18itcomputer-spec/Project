@@ -11,6 +11,7 @@ import { insertRecord, updateRecord, deleteRecord } from '../../../services/b2bD
 import { FormSection, FormInput, FormTextarea, FormDisplay } from '../../common/FormControls';
 import ConfirmationModal from '../../modals/ConfirmationModal';
 import { Check, Pencil, Trash2 } from 'lucide-react';
+import { brandOptions } from '@/utils/standardLists';
 
 interface VendorPricelistWindowContentProps {
     windowId: string;
@@ -19,7 +20,7 @@ interface VendorPricelistWindowContentProps {
 }
 
 const VendorPricelistWindowContent: React.FC<VendorPricelistWindowContentProps> = ({ windowId, itemId, initialReadOnly = true }) => {
-    const { vendorPricelist, vendors, refetchData } = useData();
+    const { vendorPricelist, vendors, refetchData, pricelist } = useData();
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const { closeWindow, updateWindow } = useWindowManager();
@@ -174,7 +175,7 @@ const VendorPricelistWindowContent: React.FC<VendorPricelistWindowContentProps> 
                             </select>
                         </div>
                     )}
-                    {isReadOnly ? <FormDisplay label="Brand" value={formData.brand} /> : <FormInput name="brand" label="Brand" value={formData.brand} onChange={handleChange} />}
+                    {isReadOnly ? <FormDisplay label="Brand" value={formData.brand} /> : <FormInput name="brand" label="Brand" value={formData.brand} onChange={handleChange} list="brand-choices" datalistOptions={brandOptions(pricelist)} />}
                     {isReadOnly ? <FormDisplay label="Model Name" value={formData.model_name} /> : <FormInput name="model_name" label="Model Name" value={formData.model_name} onChange={handleChange} required />}
                 </FormSection>
 

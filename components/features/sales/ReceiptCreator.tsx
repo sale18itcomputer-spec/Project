@@ -22,6 +22,7 @@ import { readFormDraft, useFormDraft } from '../../../hooks/useFormDraft';
 import { usePeriodLock } from '../../../hooks/usePeriodLock';
 import PdfPreviewPane from '../../pdf/PdfPreviewPane';
 import { checkPermission, resolvePermissions } from '../../../utils/permissions';
+import { paymentTermOptions } from '@/utils/standardLists';
 
 const RV_STATUS_OPTIONS: Receipt['Status'][] = ['Draft', 'Issued', 'Cancelled'];
 const CURRENCY_OPTIONS: ('USD' | 'KHR')[] = ['USD', 'KHR'];
@@ -614,7 +615,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                                         <FormSelect label="Currency" name="Currency" value={doc['Currency']} options={CURRENCY_OPTIONS} onChange={handleInputChange} />
                                         <FormSelect label="Payment Method" name="Payment Method" value={doc['Payment Method']} options={doc['Payment Method'] === 'Credit Memo' ? [...PAYMENT_METHOD_OPTIONS, 'Credit Memo'] : PAYMENT_METHOD_OPTIONS} onChange={handleInputChange} />
                                     </div>
-                                    <FormInput label="Payment Term" name="Payment Term" value={doc['Payment Term']} onChange={handleInputChange} />
+                                    <FormSelect label="Payment Term" name="Payment Term" value={doc['Payment Term']} onChange={handleInputChange} options={paymentTermOptions(doc['Payment Term'])} />
                                 </FormSection>
 
                                 <FormSection title="Preparation Info">

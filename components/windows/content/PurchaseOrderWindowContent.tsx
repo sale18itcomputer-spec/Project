@@ -17,6 +17,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import PdfPreviewPane from '@/components/pdf/PdfPreviewPane';
 import NumericInput from '../../common/NumericInput';
 import NewPricelistItemModal from '@/components/modals/NewPricelistItemModal';
+import { brandOptions, CATEGORIES, paymentTermOptions } from '@/utils/standardLists';
 
 // ── POItemCombobox ────────────────────────────────────────────────────────────
 // Searches vendor_pricelist (dealer items) + main pricelist (B2C items) so
@@ -779,7 +780,9 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                     )}
                     <FormInput name="order_date" label="Order Date" value={formData.order_date || ''} onChange={handleInputChange} type="date" />
                     <FormInput name="delivery_date" label="Delivery Date" value={formData.delivery_date || ''} onChange={handleInputChange} type="date" />
-                    <FormInput name="payment_term" label="Payment Term" value={formData.payment_term || ''} onChange={handleInputChange} placeholder="e.g. Net 30" />
+                    <datalist id="po-brand-choices">{brandOptions(pricelist).map(b => <option key={b} value={b} />)}</datalist>
+                    <datalist id="po-category-choices">{CATEGORIES.map(c => <option key={c} value={c} />)}</datalist>
+                    <FormSelect name="payment_term" label="Payment Term" value={formData.payment_term || ''} onChange={handleInputChange} options={paymentTermOptions(formData.payment_term)} />
                     <FormInput name="ordered_by_name" label="Order By Name" value={formData.ordered_by_name || ''} onChange={handleInputChange} />
                     <FormInput name="ordered_by_phone" label="Order By Phone" value={formData.ordered_by_phone || ''} onChange={handleInputChange} />
                     <div className="md:col-span-2 mt-2">
@@ -900,6 +903,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                                             value={item.brand ?? ''}
                                             onChange={e => handleItemChange(index, 'brand', e.target.value)}
                                             placeholder="Brand"
+                                            list="po-brand-choices"
                                         />
                                     </td>
 
@@ -910,6 +914,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                                             value={item.category ?? ''}
                                             onChange={e => handleItemChange(index, 'category', e.target.value)}
                                             placeholder="Category"
+                                            list="po-category-choices"
                                         />
                                     </td>
 

@@ -106,6 +106,7 @@ export async function getAllCompanyNames(): Promise<string[]> {
   const { data, error } = await supabase
     .from('companies')
     .select('"Company Name"')
+    .is('merged_into', null)
     .order('"Company Name"', { ascending: true });
 
   if (error) throw new Error(`[getAllCompanyNames] ${error.message}`);
@@ -122,6 +123,7 @@ export async function getCompanyByName(name: string): Promise<Company | null> {
     .from('companies')
     .select('*')
     .eq('Company Name', name)
+    .is('merged_into', null)
     .maybeSingle();
 
   if (error) throw new Error(`[getCompanyByName] ${error.message}`);
@@ -136,7 +138,8 @@ export async function getContactsForCompany(companyName: string): Promise<Contac
   const { data, error } = await supabase
     .from('contacts')
     .select('*')
-    .eq('Company Name', companyName);
+    .eq('Company Name', companyName)
+    .is('merged_into', null);
 
   if (error) throw new Error(`[getContactsForCompany] ${error.message}`);
   return (data ?? []) as Contact[];

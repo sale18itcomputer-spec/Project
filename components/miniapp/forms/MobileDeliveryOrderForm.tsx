@@ -10,6 +10,7 @@ import { createRecord, updateRecord } from '@/services/api';
 import { formatToSheetDate, formatToInputDate } from '@/utils/time';
 import { Trash2, Plus } from 'lucide-react';
 import { haptic } from '@/lib/miniapp/telegramShare';
+import { paymentTermOptions } from '@/utils/standardLists';
 import {
     MobileFormHeader, MobileFormSection, MobileField,
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
@@ -245,7 +246,7 @@ export default function MobileDeliveryOrderForm({ onBack, existingDO, initialDat
                         <MobileInput value={doc['SO No']} onChange={v => set('SO No', v)} placeholder="SO No." />
                     </MobileField>
                     <MobileField label="Payment Term" last={true}>
-                        <MobileInput value={doc['Payment Term']} onChange={v => set('Payment Term', v)} placeholder="e.g. Net 30" />
+                        <MobileSelect value={doc['Payment Term']} onChange={v => set('Payment Term', v)} options={paymentTermOptions(doc['Payment Term'])} placeholder="Choose a term" />
                     </MobileField>
                 </MobileFormSection>
 

@@ -15,6 +15,7 @@ import { parseWarrantyMonths } from "../../utils/warranty";
 import { GoogleGenAI } from '@google/genai';
 import { Check, Pencil, Trash2, ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from "../ui/button";
+import { brandOptions, CATEGORIES } from '@/utils/standardLists';
 
 // --- Environment Variable Note ---
 // The Google Gemini API Key is securely managed as an environment variable (`process.env.API_KEY`).
@@ -316,7 +317,7 @@ const NewPricelistItemModal: React.FC<NewPricelistItemModalProps> = ({ isOpen, o
                             />
                         )}
                         {isReadOnly || isEditMode ? <FormDisplay label="Code" value={formData.Code} /> : <FormInput name="Code" label="Code" value={formData.Code} onChange={handleChange} required />}
-                        {isReadOnly ? <FormDisplay label="Brand" value={formData.Brand} /> : <FormInput name="Brand" label="Brand" value={formData.Brand} onChange={handleChange} />}
+                        {isReadOnly ? <FormDisplay label="Brand" value={formData.Brand} /> : <FormInput name="Brand" label="Brand" value={formData.Brand} onChange={handleChange} list="Brand-choices" datalistOptions={brandOptions(pricelist)} />}
                         {isReadOnly ? (
                             <FormDisplay label="Model">
                                 <div className="flex items-center justify-between w-full">
@@ -341,7 +342,7 @@ const NewPricelistItemModal: React.FC<NewPricelistItemModalProps> = ({ isOpen, o
                         ) : (
                             <FormInput name="Model" label="Model" value={formData.Model} onChange={handleChange} />
                         )}
-                        {isReadOnly ? <FormDisplay label="Category" value={formData.Category} /> : <FormInput name="Category" label="Category" value={formData.Category} onChange={handleChange} />}
+                        {isReadOnly ? <FormDisplay label="Category" value={formData.Category} /> : <FormInput name="Category" label="Category" value={formData.Category} onChange={handleChange} list="Category-choices" datalistOptions={CATEGORIES} />}
                         {isReadOnly ? <FormDisplay label="Description" value={formData.Description} multiline /> : <FormTextarea name="Description" label="Description" value={formData.Description} onChange={handleChange} />}
                         {isReadOnly ? <FormDisplay label="Promotion" value={formData.Promotion || '-'} /> : <FormInput name="Promotion" label="Promotion" value={formData.Promotion} onChange={handleChange} />}
                     </FormSection>

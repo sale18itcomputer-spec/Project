@@ -10,6 +10,7 @@ import { Trash2, X, Upload, Plus } from 'lucide-react';
 import { PricelistCombobox } from "./PricelistCombobox";
 import { SerialNumberPicker } from "../../../common/SerialNumberPicker";
 import { PCBuildComponentPicker } from "./PCBuildComponentPicker";
+import { paymentTermOptions } from '@/utils/standardLists';
 
 interface InvoiceFormProps {
     invoice: Partial<Invoice>;
@@ -138,7 +139,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                                     <FormInput label="Contact Name" name="Contact Name" value={invoice['Contact Name']} onChange={handleInputChange} />
                                     <FormInput label="Phone Number" name="Phone Number" value={invoice['Phone Number']} onChange={handleInputChange} />
                                     <FormInput label="Email" name="Email" value={invoice['Email']} onChange={handleInputChange} />
-                                    <FormInput label="Payment Term" name="Payment Term" value={invoice['Payment Term']} onChange={handleInputChange} />
+                                    <FormSelect label="Payment Term" name="Payment Term" value={invoice['Payment Term']} onChange={handleInputChange} options={paymentTermOptions(invoice['Payment Term'])} />
                                     <FormInput label="Tin No" name="Tin No" value={invoice['Tin No']} onChange={handleInputChange} />
                                     <FormTextarea label="Company Address" name="Company Address" value={invoice['Company Address']} onChange={handleInputChange} rows={3} />
                                 </FormSection>
