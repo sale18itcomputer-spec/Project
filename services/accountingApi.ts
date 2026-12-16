@@ -754,6 +754,8 @@ export interface DepositEntryParams {
     createdBy: string;
     /** Payment method used for the deposit — defaults to Bank Transfer (11100) */
     paymentMethod?: string;
+    /** The account the money landed in. Overrides the payment method's default. */
+    bankAccount?: string;
 }
 
 /** The journal entry for a received customer deposit, without its number.
@@ -768,7 +770,7 @@ export const buildDepositEntry = (params: DepositEntryParams) => {
     // Deposit was already received in cash — debit the bank account, not AR.
     // COA 25000 carries the full VAT-inclusive deposit as a liability until
     // it is applied at final payment time.
-    const bankAccount = PAYMENT_METHOD_TO_ACCOUNT[params.paymentMethod ?? 'Bank Transfer'] ?? '11100';
+    const bankAccount = params.bankAccount || PAYMENT_METHOD_TO_ACCOUNT[params.paymentMethod ?? 'Bank Transfer'] || '11100';
     const lines: Omit<JournalEntryLine, 'id' | 'journal_entry_id' | 'created_at'>[] = [
         { account_number: bankAccount, description: `Deposit received — ${params.invNo}`, debit: params.depositAmount, credit: 0 },
         { account_number: '25000',     description: `Customer Deposit — ${params.invNo}`, debit: 0, credit: params.depositAmount },

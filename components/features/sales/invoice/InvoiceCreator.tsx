@@ -565,6 +565,9 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
     // Returns true once the invoice is actually persisted, false on any abort/
     // failure — so a caller (the SO auto-save effect) can tell a silent-looking
     // return apart from a real save, instead of just firing-and-forgetting.
+    // Which cash or bank account the deposit landed in. Chosen at issue, never assumed.
+    const [depositAccount, setDepositAccount] = useState('');
+
     // Kept until this window is closed, so pressing Save again cannot create the invoice twice.
     const ticket = useRef(newTicket());
 
@@ -608,6 +611,12 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
         // month can't be touched (the DB enforces this too — this is the clean early exit).
         const invLockMsg = lockError(invoice['Inv Date']);
         if (invLockMsg) { addToast(invLockMsg, 'error'); return false; }
+
+        const isIssuing = (!existingInvoice || existingInvoice['Status'] === 'Draft') && invoice['Status'] !== 'Draft' && invoice['Status'] !== 'Cancel';
+        if (isIssuing && Number(invoice['Deposit']) > 0.005 && !depositAccount) {
+            addToast('Choose the account the deposit was received in.', 'error');
+            return false;
+        }
 
         setIsSubmitting(true);
 
@@ -709,6 +718,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     totals,
                     brandByCode: new Map((pricelist ?? []).map(p => [p['Code'], p['Brand']])),
                     createdBy: currentUser?.Name || 'system',
+                    depositAccount: depositAccount || undefined,
                 });
                 finalInvNo = saved.invNo;
                 if (existingInvoice) ticket.current = newTicket(); // a draft can be saved again from this window
@@ -990,7 +1000,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     </div>
 
                     {/* Right Panel: Form Sidebar */}
-                    <InvoiceForm invoice={invoice} setInvoice={setInvoice} items={items} setItems={setItems} handleInputChange={handleInputChange} handleSOSelect={handleSOSelect} soOptions={soOptions} handleCompanySelect={handleCompanySelect} companyOptions={companyOptions} removeItem={removeItem} handleItemChange={handleItemChange} handlePricelistItemSelect={handlePricelistItemSelect} addItem={addItem} addPromoRow={addPromoRow} addPCBuildRow={addPCBuildRow} handleBuildComponentsChange={handleBuildComponentsChange} handlePromoAmountChange={handlePromoAmountChange} totals={totals} fileInputRef={fileInputRef} handleFileUpload={handleFileUpload} isUploading={isUploading} showFormPanel={showFormPanel} setShowFormPanel={setShowFormPanel} STATUS_OPTIONS={STATUS_OPTIONS} TAXABLE_OPTIONS={isService ? TAXABLE_OPTIONS.filter(t => t !== 'Commercial Invoice') : TAXABLE_OPTIONS} CURRENCY_OPTIONS={CURRENCY_OPTIONS} getCurrencySymbol={getCurrencySymbol} isService={isService} serviceTicketOptions={serviceTicketOptions} serviceTicketRef={serviceTicketRef} handleServiceTicketSelect={handleServiceTicketSelect} />
+                    <InvoiceForm depositAccount={depositAccount} setDepositAccount={!existingInvoice || existingInvoice['Status'] === 'Draft' ? setDepositAccount : undefined} invoice={invoice} setInvoice={setInvoice} items={items} setItems={setItems} handleInputChange={handleInputChange} handleSOSelect={handleSOSelect} soOptions={soOptions} handleCompanySelect={handleCompanySelect} companyOptions={companyOptions} removeItem={removeItem} handleItemChange={handleItemChange} handlePricelistItemSelect={handlePricelistItemSelect} addItem={addItem} addPromoRow={addPromoRow} addPCBuildRow={addPCBuildRow} handleBuildComponentsChange={handleBuildComponentsChange} handlePromoAmountChange={handlePromoAmountChange} totals={totals} fileInputRef={fileInputRef} handleFileUpload={handleFileUpload} isUploading={isUploading} showFormPanel={showFormPanel} setShowFormPanel={setShowFormPanel} STATUS_OPTIONS={STATUS_OPTIONS} TAXABLE_OPTIONS={isService ? TAXABLE_OPTIONS.filter(t => t !== 'Commercial Invoice') : TAXABLE_OPTIONS} CURRENCY_OPTIONS={CURRENCY_OPTIONS} getCurrencySymbol={getCurrencySymbol} isService={isService} serviceTicketOptions={serviceTicketOptions} serviceTicketRef={serviceTicketRef} handleServiceTicketSelect={handleServiceTicketSelect} />
                 </div>
 
                 <div className="print-only">

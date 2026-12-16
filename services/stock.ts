@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 export interface StockLot {
     id: string;
     code?: string | null;
+    model_name?: string | null;
     qty: number | string;
     unit_price?: number | string | null;
     brand?: string | null;
@@ -40,7 +41,7 @@ export function allocate(lots: StockLot[], qty: number, wanted: Map<string, numb
     return { takes: lots.filter(l => taken.has(l.id)).map(l => takeOf(l, taken.get(l.id)!)), short: left };
 }
 
-const LOT_COLUMNS = 'id, code, qty, unit_price, brand, warranty_months';
+const LOT_COLUMNS = 'id, code, model_name, qty, unit_price, brand, warranty_months';
 
 /** Purchases with units on hand, oldest first. A model name is only used when the code finds nothing. */
 export async function lotsOnHand(code?: string, model?: string, taxFilter?: string | null): Promise<StockLot[]> {
@@ -69,6 +70,18 @@ export async function lotsOfSerials(serials: string[]): Promise<Map<string, stri
         for (const s of data ?? []) if (s.inventory_id) found.set(s.serial_number, s.inventory_id);
     }
     return found;
+}
+
+/** For each item code, the serial numbers that can be sold now. Codes without serials give an empty list. */
+export async function serialsOnSale(codes: string[]): Promise<Record<string, string[]>> {
+    const { data: lots, error } = await supabase.from('inventory').select('id, code').in('code', codes).eq('status', 'In Stock').gt('qty', 0);
+    if (error) throw new Error(`Could not read stock: ${error.message}`);
+    const result: Record<string, string[]> = Object.fromEntries(codes.map(c => [c, []]));
+    if (!lots?.length) return result;
+    const { data: serials, error: serialError } = await supabase.from('serial_numbers').select('serial_number, inventory_id').in('inventory_id', lots.map(l => l.id)).eq('stock_status', 'In Stock');
+    if (serialError) throw new Error(`Could not read serial numbers: ${serialError.message}`);
+    for (const s of serials ?? []) result[lots.find(l => l.id === s.inventory_id)!.code].push(s.serial_number);
+    return result;
 }
 
 export const countByLot = (lotIds: Iterable<string>) => {
@@ -161,7 +174,7 @@ export async function unitsUsed(docNo: string, code?: string, model?: string): P
     const { data: moves, error } = await supabase.from('stock_moves').select('inventory_id, qty').eq('doc_no', docNo);
     if (error) throw new Error(`Could not read stock movements: ${error.message}`);
     if (!moves?.length) return [];
-    const { data: lots, error: lotError } = await supabase.from('inventory').select(`${LOT_COLUMNS}, model_name`).in('id', [...new Set(moves.map(m => m.inventory_id))]);
+    const { data: lots, error: lotError } = await supabase.from('inventory').select(LOT_COLUMNS).in('id', [...new Set(moves.map(m => m.inventory_id))]);
     if (lotError) throw new Error(`Could not read stock: ${lotError.message}`);
     return (lots ?? [])
         .filter((l: any) => code ? l.code === code : l.model_name === model)

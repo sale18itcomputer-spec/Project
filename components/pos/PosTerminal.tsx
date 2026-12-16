@@ -6,9 +6,10 @@ import { useData } from '../../contexts/DataContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useB2B } from '../../contexts/B2BContext';
 import { useToast } from '../../contexts/ToastContext';
-import { generatePosInvNo, generatePosRvNo, createRecord, readRecords, getSetting } from '../../services/api';
-import { autoPostInvoiceJournal, autoPostReceiptJournal, normalizeBrand } from '../../services/accountingApi';
-import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage, taxTypeOrFilter, wantTaxType } from '../../services/inventoryApi';
+import { readRecords, getSetting } from '../../services/api';
+import { recordPosSale } from '../../services/posSale';
+import { newTicket } from '../../services/saveAll';
+import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage } from '../../services/inventoryApi';
 import { supabase } from '../../lib/supabase';
 import { formatDisplayDate } from '../../utils/time';
 import PosReceiptModal, { CompletedSale } from './PosReceiptModal';
@@ -20,8 +21,7 @@ import {
   Banknote, CreditCard, QrCode, ArrowLeftRight, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
-import { takeStock } from '@/services/stock';
-import { parseSerials } from '@/utils/serials';
+import { serialsOnSale } from '@/services/stock';
 
 const PAYMENT_METHODS: PosPaymentMethod[] = ['Cash', 'ABA', 'KHQR', 'Card', 'Bank Transfer'];
 
@@ -201,7 +201,9 @@ const PosTerminal: React.FC = () => {
     if (newQty <= 0) {
       setCart(prev => prev.filter(i => i.id !== id));
     } else {
-      setCart(prev => prev.map(i => i.id === id ? { ...i, qty: newQty, amount: newQty * i.unitPrice } : i));
+      setCart(prev => prev.map(i => i.id === id
+        ? { ...i, qty: newQty, amount: newQty * i.unitPrice, serialNumber: (i.serialNumber || '').split('\n').slice(0, newQty).join('\n') }
+        : i));
     }
   };
 
@@ -229,6 +231,27 @@ const PosTerminal: React.FC = () => {
     handleResetSale();
   };
 
+  // Kept until the sale is through, so pressing Charge again cannot ring it up twice.
+  const ticket = useRef(newTicket());
+
+  // Units on sale that have a serial number must be sold by that number.
+  const [serialChoices, setSerialChoices] = useState<Record<string, string[]>>({});
+  const codesInCart = cart.map(i => i.itemCode).filter(Boolean).join('|');
+  useEffect(() => {
+    const missing = codesInCart.split('|').filter(code => code && !(code in serialChoices));
+    if (!missing.length) return;
+    let alive = true;
+    serialsOnSale(missing).then(found => { if (alive) setSerialChoices(prev => ({ ...prev, ...found })); }).catch(() => { /* the save itself refuses a missing serial */ });
+    return () => { alive = false; };
+  }, [codesInCart, serialChoices]);
+  const pickSerial = (id: string, index: number, value: string) => setCart(prev => prev.map(i => {
+    if (i.id !== id) return i;
+    const picked = (i.serialNumber || '').split('\n');
+    while (picked.length < i.qty) picked.push('');
+    picked[index] = value;
+    return { ...i, serialNumber: picked.slice(0, i.qty).join('\n') };
+  }));
+
   // ── Charge / sale completion ─────────────────────────────────────────────────
   const handleCharge = async () => {
     if (cart.length === 0) return;
@@ -250,117 +273,22 @@ const PosTerminal: React.FC = () => {
 
     setIsProcessing(true);
     try {
-      const invNo = await generatePosInvNo();
-      const rvNo  = await generatePosRvNo();
-
-      const customerName = session.contactName || session.companyName || 'Walk-In Customer';
-      const invoicePayload = {
-        'Inv No':       invNo,
-        'Inv Date':     today,
-        'SO No':        null,
-        'Company Name': customerName,
-        'Contact Name': session.contactName || '',
-        'Phone Number': session.phoneNumber || '',
-        'Amount':       grandTotal,
-        'Taxable':      session.taxType === 'VAT' ? 'VAT' : 'NON-VAT',
-        'Tax Type':     session.taxType,
-        'Status':       'Completed',
-        'Currency':     session.currency,
-        'Created By':   session.createdBy,
-        'ItemsJSON':    cart.map((item, i) => ({
-          id: item.id, no: i + 1,
-          itemCode: item.itemCode, modelName: item.modelName,
-          description: item.description, qty: item.qty,
-          unitPrice: item.unitPrice, amount: item.amount,
-          serialNumber: item.serialNumber || '',
-        })),
-      };
-
-      await createRecord('Invoices', invoicePayload, false); // false = always the B2C table
+      // Invoice, receipt, stock, serials and both journal entries: all saved together or not at all.
+      const sale = await recordPosSale({
+        ticket: ticket.current, cart, session, payments: paymentEntries,
+        totals: { grandTotal, tax: taxAmount }, change: changeAmount, date: today,
+        brandByCode: new Map((pricelist ?? []).map(p => [p['Code'], p['Brand']])),
+      });
+      ticket.current = newTicket(); // the next sale
+      const { invNo, rvNo } = sale;
       // Only mirror into the global list when it currently represents B2C data —
       // in B2B mode that array holds b2b_invoices rows and this would be a phantom entry.
-      if (!isB2B) setInvoices(prev => prev ? [invoicePayload as any, ...prev] : [invoicePayload as any]);
+      if (!isB2B) {
+        setInvoices(prev => [sale.invoice as any, ...(prev ?? [])]);
+        setReceipts(prev => [sale.receipt as any, ...(prev ?? [])]);
+      }
       setTodaySaleCount(c => c + 1);
-
-      const receiptPayload = {
-        'RV No':          rvNo,
-        'RV Date':        today,
-        'Inv No':         invNo,
-        'SO No':          null,
-        'Company Name':   customerName,
-        'Contact Name':   session.contactName || '',
-        'Phone Number':   session.phoneNumber || '',
-        'Amount':         grandTotal,
-        'Currency':       session.currency,
-        'Payment Method': paymentEntries.map(e => e.method).join(' + '),
-        'Tax Type':       session.taxType,
-        'Status':         'Issued',
-        'Created By':     session.createdBy,
-        'ItemsJSON':      invoicePayload['ItemsJSON'],
-      };
-
-      await createRecord('Receipts', receiptPayload, false); // false = always the B2C table
-      if (!isB2B) setReceipts(prev => prev ? [receiptPayload as any, ...prev] : [receiptPayload as any]);
-
-      // Non-fatal: inventory deduction + COGS + revenue journal
-      const cartSnapshot = [...cart];
-      ;(async () => {
-        const brandMap = new Map((pricelist ?? []).map(p => [p['Code'], p['Brand']]));
-        const brandTotals: Record<string, number> = {};
-        const costItems: { brand: string; qty: number; unit_price: number; label?: string }[] = [];
-        const wantTax = wantTaxType(session.taxType === 'VAT'); // draw only matching-tax stock
-
-        for (const item of cartSnapshot) {
-          const brand = normalizeBrand((item.itemCode && brandMap.get(item.itemCode)) || item.brand || 'Other Accessories');
-          brandTotals[brand] = (brandTotals[brand] ?? 0) + item.amount;
-
-          // Out of stock: from the purchase each serial came in, then from the oldest purchase onward.
-          if (item.itemCode || item.modelName) {
-            const { takes } = await takeStock({
-              docNo: invNo, code: item.itemCode, model: item.modelName, qty: item.qty,
-              serials: parseSerials(item.serialNumber), taxFilter: taxTypeOrFilter(wantTax), by: session.createdBy,
-            });
-            // Free / zero-cost stock still leaves inventory: journal it too (at $0.00).
-            for (const t of takes) costItems.push({ brand, qty: t.qty, unit_price: t.unitCost, label: item.itemCode || item.modelName });
-          }
-        }
-
-        const brandAmounts = Object.entries(brandTotals)
-          .map(([b, subtotal]) => ({ brand: b, subtotal }))
-          .filter(b => b.subtotal > 0.005);
-
-        await autoPostInvoiceJournal({
-          invNo,
-          entryDate:   today,
-          grandTotal,
-          taxAmount,
-          isVAT:       session.taxType === 'VAT',
-          createdBy:   session.createdBy,
-          brandAmounts: brandAmounts.length > 0 ? brandAmounts : undefined,
-          costItems:   costItems.length > 0 ? costItems : undefined,
-        });
-
-        // Cash was received at the counter — book the collection immediately
-        // (DR Cash/Bank per method, CR AR) so POS sales don't inflate GL AR.
-        // Change is always given from cash, so the Cash line is net of change.
-        const receiptPayments = paymentEntries
-          .map(p => ({
-            method: p.method,
-            amount: p.method === 'Cash' ? (p.amount || 0) - changeAmount : (p.amount || 0),
-          }))
-          .filter(p => p.amount > 0.005);
-        await autoPostReceiptJournal({
-          rvNo,
-          entryDate:     today,
-          amount:        grandTotal,
-          paymentMethod: receiptPayments[0]?.method ?? 'Cash',
-          payments:      receiptPayments.length > 0 ? receiptPayments : undefined,
-          createdBy:     session.createdBy,
-        });
-      })().catch(err => {
-        console.warn('[POS] inventory/journal post failed:', err);
-        addToast(`Sale ${invNo} saved, but journal posting failed: ${err.message}`, 'error');
-      });
+      setSerialChoices({});
 
       setCompletedSale({ invNo, rvNo, grandTotal, changeAmount, items: [...cart], paymentEntries: [...paymentEntries] });
       setShowReceiptModal(true);
@@ -553,6 +481,27 @@ const PosTerminal: React.FC = () => {
                     {/* Line total */}
                     <div className="text-sm font-bold text-right">${item.amount.toFixed(2)}</div>
                   </div>
+
+                  {/* Serial number of each unit, for products that have them */}
+                  {(serialChoices[item.itemCode]?.length ?? 0) > 0 && (
+                    <div className="mt-2 space-y-1">
+                      {Array.from({ length: item.qty }, (_, n) => {
+                        const picked = (item.serialNumber || '').split('\n');
+                        return (
+                          <select
+                            key={n}
+                            aria-label={`Serial number ${n + 1} of ${item.modelName}`}
+                            value={picked[n] || ''}
+                            onChange={e => pickSerial(item.id, n, e.target.value)}
+                            className="w-full text-xs font-mono bg-background border border-border rounded px-2 py-1"
+                          >
+                            <option value="">Choose serial {item.qty > 1 ? `${n + 1} of ${item.qty}` : 'number'}…</option>
+                            {serialChoices[item.itemCode].filter(sn => sn === picked[n] || !picked.includes(sn)).map(sn => <option key={sn} value={sn}>{sn}</option>)}
+                          </select>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               ))
             )}

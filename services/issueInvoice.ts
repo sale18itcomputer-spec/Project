@@ -31,6 +31,12 @@ export interface IssueInvoiceParams {
     /** item code -> brand, from the pricelist */
     brandByCode: Map<string, string>;
     createdBy: string;
+    /** Cash or bank account the deposit went into. Required when a deposit invoice is issued. */
+    depositAccount?: string;
+    /** Number series, when it is not the one of the invoice type (POS sales). */
+    series?: { prefix: string; digits: number };
+    /** Refuse a sale that leaves more serial numbers in stock than units. */
+    everyUnitNeedsItsSerial?: boolean;
 }
 
 export interface IssuedInvoice {
@@ -50,6 +56,9 @@ const addMonths = (date: string, months: number): string => {
     d.setMonth(d.getMonth() + (Number(months) || 0));
     return toYmd(d);
 };
+
+/** What the deposit receipt says, from the account it went into. */
+const methodOf = (account?: string) => account === '10100' ? 'Cash' : account === '11800' ? 'Cheque' : 'Bank Transfer';
 
 const parseItems = (raw: unknown): any[] => {
     try { const v = typeof raw === 'string' ? JSON.parse(raw) : raw; return Array.isArray(v) ? v : []; } catch { return []; }
@@ -91,6 +100,18 @@ class StockUse {
         return { takes, short, lotOfSerial: placeSerials(serials, own, takes), brand: takes.find(t => t.brand)?.brand ?? null };
     }
 
+    /** A unit with a serial number on file must be sold by that number, or the serial stays on sale without its unit. */
+    async checkSerials(sold: string[]): Promise<void> {
+        const used = [...this.lots.values()].filter(l => l.left !== Number(l.qty));
+        if (!used.length) return;
+        const { data, error } = await supabase.from('serial_numbers').select('serial_number, inventory_id').in('inventory_id', used.map(l => l.id)).in('stock_status', ['In Stock', 'Reserved']);
+        if (error) throw new Error(`Could not read serial numbers: ${error.message}`);
+        for (const l of used) {
+            const left = (data ?? []).filter(r => r.inventory_id === l.id && !sold.includes(r.serial_number)).length;
+            if (left > l.left) throw new Error(`Choose the serial number of each ${l.model_name || l.code || 'unit'} being sold. Nothing was saved.`);
+        }
+    }
+
     steps(docNo: string, by: string): SaveStep[] {
         return [...this.lots.values()].filter(l => l.left !== Number(l.qty)).flatMap((l): SaveStep[] => [
             {
@@ -113,7 +134,7 @@ export async function planInvoice(p: IssueInvoiceParams): Promise<{ steps: SaveS
 
     const steps: SaveStep[] = p.draft
         ? [{ do: 'update', table, match: { 'Inv No': invNo, Status: 'Draft' }, set: row, message: `${invNo} was changed or issued by someone else. Nothing was saved. Reload to see it.` }]
-        : [{ do: 'number', prefix: invoicePrefix(p.isService ? 'Service' : p.row.Taxable || 'NON-VAT'), as: 'inv' }, { do: 'insert', table, row }];
+        : [{ do: 'number', ...(p.series ?? { prefix: invoicePrefix(p.isService ? 'Service' : p.row.Taxable || 'NON-VAT') }), as: 'inv' }, { do: 'insert', table, row }];
 
     const before = serialsOf(parseItems(p.draft?.ItemsJSON)), now = status === 'Cancel' ? [] : serialsOf(p.items);
     const onFile = await readSerials([...before, ...now]);
@@ -155,6 +176,7 @@ export async function planInvoice(p: IssueInvoiceParams): Promise<{ steps: SaveS
 
     const take = async (line: any, qty: number, serials: string[]) => {
         const code = line.itemCode?.trim() || undefined, model = line.modelName?.trim() || undefined;
+        if (serials.length > qty) throw new Error(`${model || code}: ${serials.length} serial numbers for ${qty} unit${qty === 1 ? '' : 's'}. Nothing was saved.`);
         if (!code && !model) return null;
         const used = await stock.take(code, model, qty, serials);
         // Only a deposit invoice may be issued ahead of its goods.
@@ -205,6 +227,7 @@ export async function planInvoice(p: IssueInvoiceParams): Promise<{ steps: SaveS
     }
     if (missing.length) throw new Error(stockShortfallMessage(missing));
 
+    if (p.everyUnitNeedsItsSerial) await stock.checkSerials(now);
     const stockSteps = stock.steps(invNo, p.createdBy);
     steps.push(...stockSteps);
 
@@ -225,9 +248,10 @@ export async function planInvoice(p: IssueInvoiceParams): Promise<{ steps: SaveS
     for (const g of groups.values()) setSerials(g.rows, g.set);
 
     if (deposit > 0.005) {
-        steps.push({ do: 'entry', as: 'deposit_entry', ...buildDepositEntry({ invNo, depositAmount: deposit, entryDate: p.date, createdBy: p.createdBy }) });
+        if (!p.depositAccount) throw new Error('Choose the account the deposit was received in');
+        steps.push({ do: 'entry', as: 'deposit_entry', ...buildDepositEntry({ invNo, depositAmount: deposit, entryDate: p.date, createdBy: p.createdBy, bankAccount: p.depositAccount }) });
         steps.push({ do: 'number', prefix: `OR${new Date().getFullYear()}-`, as: 'rv' });
-        const receipt = buildDepositReceipt({ invoice: p.row, invNo, amount: deposit, isB2B: !!p.isB2B, createdBy: p.createdBy, date: p.date });
+        const receipt = buildDepositReceipt({ invoice: p.row, invNo, amount: deposit, isB2B: !!p.isB2B, createdBy: p.createdBy, date: p.date, paymentMethod: methodOf(p.depositAccount) });
         steps.push({ do: 'insert', table: resolveTableByBase('receipts', p.isB2B), row: prepareRow('Receipts', { ...receipt, 'RV No': '{{rv}}' }, p.isB2B), as: 'deposit_receipt' });
     }
 
@@ -240,16 +264,20 @@ export async function planInvoice(p: IssueInvoiceParams): Promise<{ steps: SaveS
     return { steps, stockChanged: stockSteps.length > 0, serialsChanged: released.length + uses.length > 0 };
 }
 
-export async function issueInvoice(p: IssueInvoiceParams): Promise<IssuedInvoice> {
-    const about = ['invoice', p.draft?.['Inv No'] ?? 'new', p.row['Company Name'], p.totals.grandTotal, p.row.Status, p.date, fingerprint([p.row, p.items])].join(' | ');
+/** Someone sold from the same stock a moment earlier: look at what is left and try again. */
+export async function retryIfStockMoved<T>(save: () => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt++) {
-        const { steps, stockChanged, serialsChanged } = await planInvoice(p);
-        try {
-            const saved = await saveAll(p.ticket, about, steps, ['Invoices', ...(stockChanged ? ['Inventory'] : []), ...(serialsChanged ? ['Serial Numbers'] : []), ...(Number(p.row.Deposit) > 0 ? ['Receipts'] : [])]);
-            return { invNo: p.draft ? String(p.draft['Inv No']) : saved.numbers.inv, depositReceipt: saved.rows.deposit_receipt as Receipt | undefined, stockChanged, serialsChanged };
-        } catch (e: any) {
-            // Someone sold from the same stock a moment earlier. Look at what is left and try again.
+        try { return await save(); } catch (e: any) {
             if (attempt === 3 || !String(e?.message).includes(STOCK_CHANGED)) throw e;
         }
     }
+}
+
+export async function issueInvoice(p: IssueInvoiceParams): Promise<IssuedInvoice> {
+    const about = ['invoice', p.draft?.['Inv No'] ?? 'new', p.row['Company Name'], p.totals.grandTotal, p.row.Status, p.date, fingerprint([p.row, p.items])].join(' | ');
+    return retryIfStockMoved(async () => {
+        const { steps, stockChanged, serialsChanged } = await planInvoice(p);
+        const saved = await saveAll(p.ticket, about, steps, ['Invoices', ...(stockChanged ? ['Inventory'] : []), ...(serialsChanged ? ['Serial Numbers'] : []), ...(Number(p.row.Deposit) > 0 ? ['Receipts'] : [])]);
+        return { invNo: p.draft ? String(p.draft['Inv No']) : saved.numbers.inv, depositReceipt: saved.rows.deposit_receipt as Receipt | undefined, stockChanged, serialsChanged };
+    });
 }

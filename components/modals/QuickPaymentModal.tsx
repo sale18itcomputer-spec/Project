@@ -10,8 +10,8 @@ import { useNavigation } from '../../contexts/NavigationContext';
 import { useToast } from '../../contexts/ToastContext';
 import { applyPaymentToLists, recordPayment } from '../../services/recordPayment';
 import { newTicket } from '../../services/saveAll';
-import { PAYMENT_METHOD_TO_ACCOUNT, fetchChartOfAccounts } from '../../services/accountingApi';
-import { ChartOfAccount } from '../../types';
+import { PAYMENT_METHOD_TO_ACCOUNT } from '../../services/accountingApi';
+import { useBankAccounts } from '../../hooks/useBankAccounts';
 import { formatCurrencySmartly } from '../../utils/formatters';
 import { formatToSheetDate } from '../../utils/time';
 import { InvoiceAR } from '../../utils/collection';
@@ -60,26 +60,11 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
     // The payment method only picks a *default* (ABA → 11100), but a business
     // has several bank accounts — this lets the user post to the right one so
     // the receipt JE debits the correct account, not just the method default.
-    const [bankAccounts, setBankAccounts] = useState<ChartOfAccount[]>([]);
+    const bankAccounts = useBankAccounts();
     const [depositAccount, setDepositAccount] = useState<string>('');
     // Tracks whether the user has manually overridden the account, so switching
     // payment method doesn't clobber a deliberate choice.
     const [accountTouched, setAccountTouched] = useState(false);
-
-    useEffect(() => {
-        fetchChartOfAccounts()
-            .then(accts => {
-                // Leaf cash/bank accounts only — exclude summary parents (10000,
-                // 11000) you must never post directly to.
-                const parents = new Set(accts.map(a => a.parent_account_number).filter(Boolean) as string[]);
-                setBankAccounts(
-                    accts
-                        .filter(a => a.account_type === 'Bank' && !parents.has(a.account_number) && !a.is_hidden)
-                        .sort((a, b) => a.account_number.localeCompare(b.account_number)),
-                );
-            })
-            .catch(() => {/* leave empty — falls back to method-default account on post */});
-    }, []);
 
     // Default the account to the payment method's mapped account until the user
     // picks one explicitly.

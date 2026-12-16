@@ -100,12 +100,14 @@ test('editing an issued invoice moves the right purchases and their cost', async
 });
 
 test('every screen that sells takes stock through the one rule', () => {
-    for (const file of ['components/features/sales/DeliveryOrderCreator.tsx', 'components/pos/PosTerminal.tsx', 'services/finalizeDepositInvoice.ts', 'services/reconcileInvoiceEdit.ts']) {
+    for (const file of ['components/features/sales/DeliveryOrderCreator.tsx', 'services/finalizeDepositInvoice.ts', 'services/reconcileInvoiceEdit.ts']) {
         const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
         assert.match(source, /takeStock\(/, file);
         assert.doesNotMatch(source, /from\('inventory'\)\s*\.update/, `${file} changes stock by itself`);
     }
-    const form = fs.readFileSync(path.join(ROOT, 'components/features/sales/invoice/InvoiceCreator.tsx'), 'utf8');
-    assert.match(form, /await issueInvoice\(/);
-    assert.doesNotMatch(form, /supabase|createRecord|autoPost|takeStock/, 'the invoice form must not save anything piece by piece');
+    for (const [file, saves] of [['components/features/sales/invoice/InvoiceCreator.tsx', /await issueInvoice\(/], ['components/pos/PosTerminal.tsx', /await recordPosSale\(/]]) {
+        const form = fs.readFileSync(path.join(ROOT, file), 'utf8');
+        assert.match(form, saves);
+        assert.doesNotMatch(form, /createRecord|autoPost|takeStock|\.insert\(|\.update\(/, `${file} must not save anything piece by piece`);
+    }
 });

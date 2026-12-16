@@ -16,7 +16,7 @@ const line = (over = {}) => ({ no: 1, itemCode: 'A1', modelName: 'Notebook', des
 function invoice(items, row = {}, over = {}) {
     const sub = items.reduce((s, i) => s + i.amount, 0), tax = row.Taxable === 'VAT' ? sub * 0.1 : 0;
     return {
-        ticket: crypto.randomUUID(), items, draft: null, isService: false, isB2B: true, date: '2026-12-10', totals: { grandTotal: sub + tax, tax }, createdBy: 'Test', brandByCode: new Map([['A1', 'ASUS']]),
+        ticket: crypto.randomUUID(), items, draft: null, isService: false, isB2B: true, date: '2026-12-10', totals: { grandTotal: sub + tax, tax }, createdBy: 'Test', depositAccount: '11200', brandByCode: new Map([['A1', 'ASUS']]),
         row: { 'Company Name': 'Alpha', 'Contact Name': 'Mr. A', 'SO No': 'SO-9', Amount: sub + tax, Taxable: 'NON-VAT', Status: 'Completed', ItemsJSON: items, ...row }, ...over,
     };
 }
@@ -44,7 +44,7 @@ test('a VAT invoice with a deposit books the deposit, its receipt and all the VA
     assert.deepEqual(onHand(db), { v: 2, n: 5 });
     assert.equal(result.depositReceipt['RV No'], `OR${year}-00089`);
     assert.deepEqual([db.rows('b2b_receipts')[0].receipt_type, db.rows('b2b_receipts')[0]['Inv No'], db.rows('b2b_receipts')[0].Amount], ['deposit', result.invNo, 110]);
-    assert.deepEqual(['11900', '25000', '23000', '11100'].map(a => balance(db, a)), [550, 0, -60, 110]);
+    assert.deepEqual(['11900', '25000', '23000', '11200', '11100'].map(a => balance(db, a)), [550, 0, -60, 110, 0]);
     assert.deepEqual(db.rows('journal_entries').map(j => [j.source, j.reference]), [['deposit_receipt', result.invNo], ['invoice', result.invNo]]);
 });
 
@@ -60,6 +60,16 @@ test('whatever goes wrong, nothing is half saved and no number is used', async (
     wrong.totals.grandTotal = 999; // does not match its lines: the entry cannot balance
     await assert.rejects(issueInvoice(wrong), /not balanced/);
     assert.equal(state(db), before);
+});
+
+test('the account of a deposit is chosen, never assumed', async () => {
+    const { db, load } = start();
+    const { issueInvoice } = load('services/issueInvoice');
+    await assert.rejects(issueInvoice(invoice([line()], { Deposit: 100 }, { depositAccount: undefined })), /Choose the account/);
+    assert.equal(db.rows('b2b_invoices').length, 0);
+    await issueInvoice(invoice([line()], { Deposit: 100 }, { depositAccount: '10100' }));
+    assert.deepEqual([balance(db, '10100'), db.rows('b2b_receipts')[0]['Payment Method']], [100, 'Cash']);
+    await issueInvoice(invoice([line({ serialNumber: '' })], { Deposit: 100, Status: 'Draft' }, { depositAccount: undefined })); // a draft books nothing yet
 });
 
 test('a deposit invoice may be issued ahead of its goods', async () => {

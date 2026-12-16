@@ -11,6 +11,7 @@ import { PricelistCombobox } from "./PricelistCombobox";
 import { SerialNumberPicker } from "../../../common/SerialNumberPicker";
 import { PCBuildComponentPicker } from "./PCBuildComponentPicker";
 import { paymentTermOptions } from '@/utils/standardLists';
+import { useBankAccounts } from '@/hooks/useBankAccounts';
 
 interface InvoiceFormProps {
     invoice: Partial<Invoice>;
@@ -45,6 +46,9 @@ interface InvoiceFormProps {
     serviceTicketOptions?: string[];
     serviceTicketRef?: string;
     handleServiceTicketSelect?: (ticketNo: string) => void;
+    /** Account the deposit went into; the choice is only shown while the invoice is not issued yet. */
+    depositAccount?: string;
+    setDepositAccount?: (account: string) => void;
 }
 
 export const InvoiceForm: React.FC<InvoiceFormProps> = ({
@@ -52,8 +56,11 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
     handleCompanySelect, companyOptions, removeItem, handleItemChange, handlePricelistItemSelect,
     addItem, addPromoRow, addPCBuildRow, handleBuildComponentsChange, handlePromoAmountChange, totals, fileInputRef, handleFileUpload, isUploading, showFormPanel, setShowFormPanel,
     STATUS_OPTIONS, TAXABLE_OPTIONS, CURRENCY_OPTIONS, getCurrencySymbol,
-    isService = false, serviceTicketOptions = [], serviceTicketRef = '', handleServiceTicketSelect
+    isService = false, serviceTicketOptions = [], serviceTicketRef = '', handleServiceTicketSelect, depositAccount = '', setDepositAccount
 }) => {
+    const askAccount = !!setDepositAccount && Number(invoice['Deposit']) > 0.005;
+    const bankAccounts = useBankAccounts(askAccount);
+    const accountLabel = (a: { account_number: string; account_name: string }) => `${a.account_number} · ${a.account_name}`;
     return (
                     <div className={`bg-card border-l border-border transition-all duration-300 ease-in-out flex flex-col flex-shrink-0 ${showFormPanel ? 'w-[500px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
                         <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-card">
@@ -122,6 +129,14 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                                             </button>
                                         }
                                     />
+                                    {askAccount && (
+                                        <FormSelect
+                                            label="Deposit Received In" name="Deposit Account" required
+                                            value={bankAccounts.filter(a => a.account_number === depositAccount).map(accountLabel)[0] ?? ''}
+                                            options={bankAccounts.map(accountLabel)}
+                                            onChange={e => setDepositAccount!(e.target.value.split(' · ')[0])}
+                                        />
+                                    )}
                                     <FormInput label="Exchange Rate (៛)" name="Exchange Rate" type="number" value={invoice['Exchange Rate']} onChange={handleInputChange} />
                                 </FormSection>
 
