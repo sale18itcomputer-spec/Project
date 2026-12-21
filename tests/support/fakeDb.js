@@ -84,8 +84,9 @@ class FakeDb {
                     if (Math.abs(sum('debit') - sum('credit')) > 0.001) throw new Error('Journal entry is not balanced');
                     const payment = d => String(d).startsWith('Bill Payment —'), as = step.as ?? 'entry';
                     const there = this.rows('journal_entries').find(j => j.reference === step.header.reference && j.source === step.header.source && payment(j.description) === payment(step.header.description));
-                    if (there && !(step.replace && !there.is_posted)) throw new Error(`${step.header.reference} already has a journal entry`);
-                    if (there) {
+                    const once = ['invoice', 'receipt', 'deposit_receipt', 'bill', 'purchase_order', 'delivery_order'].includes(step.header.source);
+                    if (there && once && !(step.replace && !there.is_posted)) throw new Error(`${step.header.reference} already has a journal entry`);
+                    if (there && once) {
                         this.tables.journal_entry_lines = this.rows('journal_entry_lines').filter(l => l.journal_entry_id !== there.id);
                         step.lines.forEach(l => this.add('journal_entry_lines', { ...l, journal_entry_id: there.id }));
                         Object.assign(there, step.header);

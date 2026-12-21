@@ -186,9 +186,10 @@ export async function unitsUsed(docNo: string, code?: string, model?: string): P
  * Puts units of a sale back, into the purchases they were taken from. Sales made before movements
  * were recorded go back by serial number, and otherwise to the oldest purchase.
  */
-export async function returnStock(p: {
-    docNo: string; code?: string; model?: string; qty: number; serials?: string[]; by?: string;
-}): Promise<StockTake[]> {
+interface ReturnParams { docNo: string; code?: string; model?: string; qty: number; serials?: string[]; by?: string }
+
+/** Which purchases the units go back to, without moving anything. */
+export async function planReturn(p: ReturnParams): Promise<StockTake[]> {
     const wanted = countByLot((await lotsOfSerials(p.serials ?? [])).values());
 
     const all = async (apply: (q: any) => any): Promise<StockLot[]> => {
@@ -216,10 +217,16 @@ export async function returnStock(p: {
         back.push(...bySerial.takes);
         if (bySerial.short > 0) back.push(takeOf(lots[0], bySerial.short));
     }
-    const returns = merge(back);
+    return merge(back);
+}
+
+export async function returnStock(p: ReturnParams): Promise<StockTake[]> {
+    const returns = await planReturn(p);
     for (const r of returns) {
         for (let round = 0; ; round++) {
-            const [lot] = await all(q => q.eq('id', r.lotId));
+            const { data, error } = await supabase.from('inventory').select(LOT_COLUMNS).eq('id', r.lotId);
+            if (error) throw new Error(`Could not read stock: ${error.message}`);
+            const [lot] = (data ?? []) as StockLot[];
             if (lot && await setQty(lot, num(lot.qty) + r.qty)) break;
             if (!lot || round === 10) throw new Error('Stock is being changed by someone else. Please try again.');
         }

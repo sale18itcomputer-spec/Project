@@ -8,6 +8,7 @@ import { useB2B } from "../../../../contexts/B2BContext";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { updateRecord, uploadFile, peekInvNo, peekServiceInvNo } from "../../../../services/api";
 import { reconcileIssuedInvoiceEdit } from "../../../../services/reconcileInvoiceEdit";
+import { invoiceStatusChoices } from "../../../../utils/docRules";
 import { usePeriodLock } from "../../../../hooks/usePeriodLock";
 import { isServiceInvoice, SERVICE_REMARK_PREFIX, SERVICE_REMARK_PLAIN } from "../../../../utils/serviceInvoice";
 import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage } from "../../../../services/inventoryApi";
@@ -612,6 +613,11 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
         const invLockMsg = lockError(invoice['Inv Date']);
         if (invLockMsg) { addToast(invLockMsg, 'error'); return false; }
 
+        if (existingInvoice?.['Status'] === 'Cancel') {
+            addToast(`${existingInvoice['Inv No']} is cancelled and cannot be changed. Duplicate it to make a new invoice.`, 'error');
+            return false;
+        }
+
         const isIssuing = (!existingInvoice || existingInvoice['Status'] === 'Draft') && invoice['Status'] !== 'Draft' && invoice['Status'] !== 'Cancel';
         if (isIssuing && Number(invoice['Deposit']) > 0.005 && !depositAccount) {
             addToast('Choose the account the deposit was received in.', 'error');
@@ -1000,7 +1006,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     </div>
 
                     {/* Right Panel: Form Sidebar */}
-                    <InvoiceForm depositAccount={depositAccount} setDepositAccount={!existingInvoice || existingInvoice['Status'] === 'Draft' ? setDepositAccount : undefined} invoice={invoice} setInvoice={setInvoice} items={items} setItems={setItems} handleInputChange={handleInputChange} handleSOSelect={handleSOSelect} soOptions={soOptions} handleCompanySelect={handleCompanySelect} companyOptions={companyOptions} removeItem={removeItem} handleItemChange={handleItemChange} handlePricelistItemSelect={handlePricelistItemSelect} addItem={addItem} addPromoRow={addPromoRow} addPCBuildRow={addPCBuildRow} handleBuildComponentsChange={handleBuildComponentsChange} handlePromoAmountChange={handlePromoAmountChange} totals={totals} fileInputRef={fileInputRef} handleFileUpload={handleFileUpload} isUploading={isUploading} showFormPanel={showFormPanel} setShowFormPanel={setShowFormPanel} STATUS_OPTIONS={STATUS_OPTIONS} TAXABLE_OPTIONS={isService ? TAXABLE_OPTIONS.filter(t => t !== 'Commercial Invoice') : TAXABLE_OPTIONS} CURRENCY_OPTIONS={CURRENCY_OPTIONS} getCurrencySymbol={getCurrencySymbol} isService={isService} serviceTicketOptions={serviceTicketOptions} serviceTicketRef={serviceTicketRef} handleServiceTicketSelect={handleServiceTicketSelect} />
+                    <InvoiceForm depositAccount={depositAccount} setDepositAccount={!existingInvoice || existingInvoice['Status'] === 'Draft' ? setDepositAccount : undefined} invoice={invoice} setInvoice={setInvoice} items={items} setItems={setItems} handleInputChange={handleInputChange} handleSOSelect={handleSOSelect} soOptions={soOptions} handleCompanySelect={handleCompanySelect} companyOptions={companyOptions} removeItem={removeItem} handleItemChange={handleItemChange} handlePricelistItemSelect={handlePricelistItemSelect} addItem={addItem} addPromoRow={addPromoRow} addPCBuildRow={addPCBuildRow} handleBuildComponentsChange={handleBuildComponentsChange} handlePromoAmountChange={handlePromoAmountChange} totals={totals} fileInputRef={fileInputRef} handleFileUpload={handleFileUpload} isUploading={isUploading} showFormPanel={showFormPanel} setShowFormPanel={setShowFormPanel} STATUS_OPTIONS={invoiceStatusChoices(existingInvoice?.['Status'], STATUS_OPTIONS)} TAXABLE_OPTIONS={isService ? TAXABLE_OPTIONS.filter(t => t !== 'Commercial Invoice') : TAXABLE_OPTIONS} CURRENCY_OPTIONS={CURRENCY_OPTIONS} getCurrencySymbol={getCurrencySymbol} isService={isService} serviceTicketOptions={serviceTicketOptions} serviceTicketRef={serviceTicketRef} handleServiceTicketSelect={handleServiceTicketSelect} />
                 </div>
 
                 <div className="print-only">

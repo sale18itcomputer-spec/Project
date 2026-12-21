@@ -9,13 +9,15 @@ import { formatDisplayDate, calcDueDate, isDueAfterDelivery, toYmd } from "../..
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { useWindowManager } from "../../../contexts/WindowManagerContext";
 import { formatCurrencySmartly } from "../../../utils/formatters";
-import { FileText, Table, Columns, Info, Pencil, Plus, Trash2, Copy, Printer, Wallet, Truck, BookOpen, Send, Ticket } from 'lucide-react';
+import { FileText, Table, Columns, Info, Pencil, Plus, Ban, Trash2, Copy, Printer, Wallet, Truck, BookOpen, Send, Ticket } from 'lucide-react';
 import { DataTableColumnToggle } from "../../common/DataTableColumnToggle";
 import Spinner from "../../common/Spinner";
 import InvoiceWindowContent from "../../windows/content/InvoiceWindowContent";
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { deleteRecord, updateRecord } from "../../../services/api";
-import { voidInvoice, reserveInvoiceSerials } from "../../../services/reconcileInvoiceEdit";
+import { reserveInvoiceSerials } from "../../../services/reconcileInvoiceEdit";
+import { voidInvoice, voidProblem } from "../../../services/voidInvoice";
+import { newTicket } from "../../../services/saveAll";
 import { finalizeDepositInvoice } from "../../../services/finalizeDepositInvoice";
 import { autoPostInvoiceJournal, normalizeBrand } from "../../../services/accountingApi";
 import { supabase } from "../../../lib/supabase";
@@ -62,6 +64,7 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const [invoiceToDelete, setInvoiceToDelete] = useState<Invoice | null>(null);
+    const voidTicket = useRef(newTicket());
     const [paymentTarget, setPaymentTarget] = useState<InvoiceAR | null>(null);
     const [creditTarget, setCreditTarget] = useState<InvoiceAR | null>(null);
     const openMemos = useMemo(() => openCreditMemos(invoices, receipts), [invoices, receipts]);
@@ -150,6 +153,9 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
     const handleViewInvoice = (invoice: Invoice) => openInvoiceWindow(invoice['Inv No']);
 
     const handleDeleteRequest = (invoice: Invoice) => {
+        const problem = invoice['Status'] === 'Draft' ? null : voidProblem(invoice['Inv No'], invoice['Status'], receipts);
+        if (problem) { addToast(problem, 'error'); return; }
+        voidTicket.current = newTicket();
         setInvoiceToDelete(invoice);
     };
 
@@ -216,18 +222,10 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
             // Issued invoice → VOID, never hard-delete: reverse its journal entry and
             // return stock/serials, then mark the row Cancelled and KEEP it so the
             // number stays in sequence (no gap, no orphaned JE — the recurring bug).
-            const parseItems = (raw: any) => { try { return typeof raw === 'string' ? JSON.parse(raw) : (raw || []); } catch { return []; } };
             const brandByCode = new Map<string, string>((pricelist ?? []).map((p: any) => [p['Code'], p['Brand']]));
-            const res = await voidInvoice({
-                invNo: invoiceId,
-                entryDate: (inv['Inv Date'] as string) || new Date().toISOString().slice(0, 10),
-                createdBy: currentUser?.Name || 'system',
-                currentItems: parseItems(inv.ItemsJSON),
-                brandByCode,
-            });
-            await updateRecord('Invoices', invoiceId, { Status: 'Cancel' });
+            const res = await voidInvoice({ ticket: voidTicket.current, invoice: inv, createdBy: currentUser?.Name || 'system', brandByCode });
             setInvoices(prev => prev ? prev.map(i => i['Inv No'] === invoiceId ? ({ ...i, Status: 'Cancel' } as Invoice) : i) : prev);
-            const bits = [res.jeReversed ? `JE reversed (${res.jeReversed})` : null, res.restocked ? 'stock restored' : null, res.serialsReverted ? 'serials returned' : null].filter(Boolean).join(', ');
+            const bits = [res.entry ? `sale reversed (${res.entry})` : null, res.restocked ? 'stock restored' : null, res.serialsReverted ? 'serials returned' : null].filter(Boolean).join(', ');
             addToast(`Invoice ${invoiceId} voided${bits ? ' — ' + bits : ''}.`, 'success');
             refetchModule?.('Inventory');
             refetchModule?.('Serial Numbers');
@@ -611,14 +609,14 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                                     <Pencil size={16} aria-hidden="true" />
                                 </IconButton>
                                 <IconButton
-                                    label="Delete invoice"
+                                    label={row['Status'] === 'Draft' ? 'Delete draft' : 'Void invoice'}
                                     tone="danger"
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         handleDeleteRequest(row);
                                     }}
                                 >
-                                    <Trash2 size={16} aria-hidden="true" />
+                                    {row['Status'] === 'Draft' ? <Trash2 size={16} aria-hidden="true" /> : <Ban size={16} aria-hidden="true" />}
                                 </IconButton>
                             </div>
                         )}
@@ -632,6 +630,7 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                                     onView={() => handleViewInvoice(row)}
                                     onEdit={() => handleEditInvoice(row)}
                                     onDelete={() => handleDeleteRequest(row)}
+                                    deleteLabel={row['Status'] === 'Draft' ? 'Delete draft' : 'Void'}
                                 >
                                     {canCreateDO && (
                                         <DropdownMenuItem onClick={() => handleCreateDeliveryOrder(row)}>
@@ -713,7 +712,7 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                                                             onClick={() => handleDeleteRequest(selectedInv)}
                                                             className="flex items-center gap-2 text-rose-500 font-semibold hover:underline"
                                                         >
-                                                            <Trash2 size={16} /> Delete
+                                                            {selectedInv['Status'] === 'Draft' ? <Trash2 size={16} /> : <Ban size={16} />} {selectedInv['Status'] === 'Draft' ? 'Delete draft' : 'Void'}
                                                         </button>
                                                     </div>
                                                 </div>

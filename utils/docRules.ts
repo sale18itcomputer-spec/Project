@@ -15,3 +15,10 @@ export const loadedLineAmount = (
     item: { isPromotion?: boolean; amount?: unknown },
     recalculated: number,
 ): number => (item.isPromotion ? (parseFloat(String(item.amount)) || 0) : recalculated);
+
+/**
+ * The statuses an invoice may be given in the form. Cancelling an issued invoice also moves stock and
+ * the ledger, so that is done with Void; and neither a cancelled nor an issued one can go back.
+ */
+export const invoiceStatusChoices = <T extends string>(current: string | null | undefined, all: readonly T[]): T[] =>
+    all.filter(s => !current || current === 'Draft' ? true : current === 'Cancel' ? s === 'Cancel' : s === 'Processing' || s === 'Completed');

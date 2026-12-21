@@ -68,7 +68,10 @@ test('voiding puts every unit back into its own purchase', async () => {
     const start = onHand(db);
     await load('services/stock').takeStock({ docNo: 'INV-1', code: 'A1', qty: 7, serials: ['n5'] });
     await load('services/stock').takeStock({ docNo: 'INV-2', code: 'A1', qty: 2 });
-    const void_ = docNo => load('services/reconcileInvoiceEdit').voidInvoice({ invNo: docNo, entryDate: '2026-12-02', createdBy: 'T', brandByCode: new Map(), currentItems: [{ itemCode: 'A1', modelName: 'Notebook', qty: docNo === 'INV-1' ? 7 : 2, amount: 1, serialNumber: docNo === 'INV-1' ? 'n5' : '' }] });
+    const void_ = docNo => {
+        db.add('invoices', { 'Inv No': docNo, 'Inv Date': '2026-12-02', Status: 'Processing', ItemsJSON: [{ itemCode: 'A1', modelName: 'Notebook', qty: docNo === 'INV-1' ? 7 : 2, amount: 1, serialNumber: docNo === 'INV-1' ? 'n5' : '' }] });
+        return load('services/voidInvoice').voidInvoice({ ticket: crypto.randomUUID(), invoice: { 'Inv No': docNo }, createdBy: 'T', isB2B: false, brandByCode: new Map() });
+    };
     await void_('INV-1');
     await void_('INV-2');
     assert.deepEqual(onHand(db), start);

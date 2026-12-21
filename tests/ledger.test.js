@@ -113,10 +113,9 @@ test('voiding an invoice returns its stock and serials and cancels its entry out
         serial_numbers: [{ serial_number: 'SN1', stock_status: 'Sold', so_no: 'SO-1' }, { serial_number: 'SN2', stock_status: 'Sold', so_no: 'SO-1' }],
     });
     await load('services/accountingApi').autoPostInvoiceJournal(sale);
-    await load('services/reconcileInvoiceEdit').voidInvoice({
-        invNo: 'TI-1', entryDate: '2026-12-02', createdBy: 'Test', brandByCode: new Map([['A1', 'ASUS']]),
-        currentItems: [{ itemCode: 'A1', qty: 2, amount: 1000, serialNumber: 'SN1, SN2' }],
-    });
+    db.add('invoices', { 'Inv No': 'TI-1', 'Inv Date': '2026-12-02', 'SO No': 'SO-1', Status: 'Completed', Amount: 1100, ItemsJSON: [{ itemCode: 'A1', qty: 2, amount: 1000, serialNumber: 'SN1, SN2' }] });
+    await load('services/voidInvoice').voidInvoice({ ticket: crypto.randomUUID(), invoice: { 'Inv No': 'TI-1' }, createdBy: 'Test', isB2B: false, brandByCode: new Map([['A1', 'ASUS']]) });
+    assert.equal(db.rows('invoices')[0].Status, 'Cancel');
     assert.equal(db.rows('inventory')[0].qty, 2);
     assert.deepEqual(db.rows('serial_numbers').map(s => s.stock_status), ['In Stock', 'In Stock']);
     for (const account of ['11900', '40100', '23000', '50100', '12100']) assert.equal(balance(db, account), 0, account);

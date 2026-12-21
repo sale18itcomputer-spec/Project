@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Invoice, ServiceTicket } from '../../../types';
 import { useData } from '../../../contexts/DataContext';
 import DataTable, { ColumnDef, CellWrapStyle } from '../../common/DataTable';
 import { formatDisplayDate, isDueAfterDelivery, toYmd } from '../../../utils/time';
-import { Plus, Receipt as ReceiptIcon, Wallet, Pencil, Trash2, Printer, Copy, Wrench, Send } from 'lucide-react';
+import { Plus, Receipt as ReceiptIcon, Wallet, Pencil, Ban, Trash2, Printer, Copy, Wrench, Send } from 'lucide-react';
 import { DataTableColumnToggle } from '../../common/DataTableColumnToggle';
 import { useToast } from '../../../contexts/ToastContext';
 import { deleteRecord } from '../../../services/api';
+import { voidInvoice, voidProblem } from '../../../services/voidInvoice';
+import { newTicket } from '../../../services/saveAll';
 import ConfirmationModal from '../../modals/ConfirmationModal';
 import { localStorageGet, localStorageSet } from '../../../utils/storage';
 import { PermissionGate } from '../../common/PermissionGate';
@@ -105,13 +107,28 @@ const ServiceInvoiceDashboard: React.FC = () => {
 
     // ── Delete ────────────────────────────────────────────────────────────────
 
-    const handleDeleteRequest = useCallback((inv: Invoice) => setInvoiceToDelete(inv), []);
+    const voidTicket = useRef(newTicket());
+    const handleDeleteRequest = useCallback((inv: Invoice) => {
+        const problem = inv.Status === 'Draft' ? null : voidProblem(inv['Inv No'], inv.Status, receipts);
+        if (problem) { addToast(problem, 'error'); return; }
+        voidTicket.current = newTicket();
+        setInvoiceToDelete(inv);
+    }, [receipts, addToast]);
 
     const handleConfirmDelete = async () => {
         if (!invoiceToDelete) return;
         const invNo = invoiceToDelete['Inv No'];
         const snapshot = invoices ? [...invoices] : [];
         setInvoiceToDelete(null);
+        // An issued invoice is voided and kept: deleting it left its journal entry behind.
+        if (invoiceToDelete.Status !== 'Draft') {
+            try {
+                await voidInvoice({ ticket: voidTicket.current, invoice: invoiceToDelete, createdBy: currentUser?.Name || 'system', brandByCode: new Map() });
+                setInvoices(prev => prev?.map(i => i['Inv No'] === invNo ? { ...i, Status: 'Cancel' as const } : i) ?? prev);
+                addToast(`Invoice ${invNo} voided.`, 'success');
+            } catch (e: any) { addToast(`Failed to void invoice: ${e.message}`, 'error'); }
+            return;
+        }
         setInvoices(prev => prev ? prev.filter(i => i['Inv No'] !== invNo) : null);
         try {
             await deleteRecord('Invoices', invNo);
@@ -416,11 +433,11 @@ const ServiceInvoiceDashboard: React.FC = () => {
                                 </IconButton>
                                 <PermissionGate module="service_invoices" action="delete">
                                     <IconButton
-                                        label="Delete invoice"
+                                        label={row.Status === 'Draft' ? 'Delete draft' : 'Void invoice'}
                                         tone="danger"
                                         onClick={e => { e.stopPropagation(); handleDeleteRequest(row); }}
                                     >
-                                        <Trash2 size={15} aria-hidden="true" />
+                                        {row.Status === 'Draft' ? <Trash2 size={15} aria-hidden="true" /> : <Ban size={15} aria-hidden="true" />}
                                     </IconButton>
                                 </PermissionGate>
                             </div>
@@ -481,14 +498,14 @@ const ServiceInvoiceDashboard: React.FC = () => {
                     isOpen={!!invoiceToDelete}
                     onClose={() => setInvoiceToDelete(null)}
                     onConfirm={handleConfirmDelete}
-                    title="Delete Service Invoice"
-                    confirmText="Delete"
+                    title={invoiceToDelete.Status === 'Draft' ? 'Delete Draft Service Invoice' : 'Void Service Invoice'}
+                    confirmText={invoiceToDelete.Status === 'Draft' ? 'Delete' : 'Void'}
                     variant="danger"
                 >
                     <p>
-                        Delete invoice <strong>{invoiceToDelete['Inv No']}</strong>
+                        {invoiceToDelete.Status === 'Draft' ? 'Delete draft' : 'Void'} invoice <strong>{invoiceToDelete['Inv No']}</strong>
                         {invoiceToDelete['Company Name'] ? ` for ${invoiceToDelete['Company Name']}` : ''}?
-                        This cannot be undone.
+                        {invoiceToDelete.Status === 'Draft' ? ' This cannot be undone.' : ' Its journal entry is reversed. The invoice is kept and marked Cancelled.'}
                     </p>
                 </ConfirmationModal>
             )}

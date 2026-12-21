@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Invoice, SaleOrder } from '@/types';
+import { invoiceStatusChoices } from '@/utils/docRules';
 import { useData } from '@/contexts/MiniAppDataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -293,7 +294,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
                         <MobileInput type="date" value={doc['Due Date']} onChange={v => set('Due Date', v)} />
                     </MobileField>
                     <MobileField label="Status" last={false}>
-                        <MobileSelect value={doc['Status']} onChange={v => set('Status', v)} options={STATUS_OPTIONS} placeholder="Status" />
+                        <MobileSelect value={doc['Status']} onChange={v => set('Status', v)} options={invoiceStatusChoices(existingInvoice?.['Status'], STATUS_OPTIONS)} placeholder="Status" />
                     </MobileField>
                     <MobileField label="Tax Type" last={false}>
                         <MobileSelect value={doc['Taxable']} onChange={v => set('Taxable', v)} options={TAXABLE_OPTIONS} placeholder="VAT" />
