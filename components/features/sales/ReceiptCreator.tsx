@@ -6,6 +6,7 @@ import { useData } from '../../../contexts/DataContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { updateRecord, uploadFile } from '../../../services/api';
 import { saveNewReceipt } from '../../../services/recordPayment';
+import CorrectReceiptModal from '../../modals/CorrectReceiptModal';
 import { newTicket } from '../../../services/saveAll';
 import { formatToSheetDate, formatToInputDate } from '../../../utils/time';
 import { friendlyDbError } from '../../../utils/formatters';
@@ -457,6 +458,9 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
     // Snapshot the presentation fields on entering edit mode so Cancel reverts.
     const preEditDoc = useRef<Partial<Receipt> | null>(null);
     const startEdit = () => { preEditDoc.current = { ...doc }; setEditing(true); };
+    // The wrong account, or a payment that must be cancelled: receipt and journal change together.
+    const [correcting, setCorrecting] = useState<'account' | 'cancel' | null>(null);
+    const canCorrect = isIssued && !editing && canEditContent && doc['Status'] === 'Issued';
     const cancelEdit = () => { if (preEditDoc.current) setDoc(preEditDoc.current); setEditing(false); };
 
     const invoiceOptions = useMemo(
@@ -490,6 +494,15 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                 <Download className="w-4 h-4" /> Download PDF
             </button>
             {/* Issued receipt: Edit content (gated) / Save-Cancel while editing */}
+            {canCorrect && (['account', 'cancel'] as const).map(mode => (
+                <button
+                    key={mode}
+                    onClick={() => setCorrecting(mode)}
+                    className={`px-4 py-2 text-sm font-bold bg-card border border-border rounded-md hover:bg-accent shadow-sm transition-all whitespace-nowrap ${mode === 'cancel' ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}`}
+                >
+                    {mode === 'account' ? 'Change Account' : 'Cancel Receipt'}
+                </button>
+            ))}
             {isIssued && !editing && canEditContent && (
                 <button
                     onClick={startEdit}
@@ -530,6 +543,19 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
 
     return (
         <>
+            {correcting && existingReceipt && (
+                <CorrectReceiptModal
+                    receipt={existingReceipt}
+                    mode={correcting}
+                    onClose={() => setCorrecting(null)}
+                    onDone={changed => {
+                        setCorrecting(null);
+                        setDoc(prev => ({ ...prev, ...changed }));
+                        setReceipts(cur => cur?.map(r => r['RV No'] === existingReceipt['RV No'] ? { ...r, ...changed } : r) ?? cur);
+                        refetchModule('Receipts');
+                    }}
+                />
+            )}
             <DocumentEditorContainer
                 title={isIssued ? `Receipt: ${doc['RV No']}` : 'New Receipt'}
                 subtitle={isIssued ? (editing ? 'Editing content · amount locked' : 'Issued payment record') : undefined}
@@ -584,7 +610,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
 
                         {isIssued && !editing && (
                             <div className="px-5 py-2.5 bg-emerald-500/5 border-b border-emerald-200/40 text-xs text-emerald-700">
-                                Issued · The amount and payment are locked.{canEditContent ? ' Use “Edit Content” to adjust customer-facing details (name, address, refs, remarks) before sending.' : ' Content editing requires the receipts “edit” permission.'}
+                                Issued · The amount and payment are locked.{canEditContent ? ' Use “Change Account” if the money went into another account, and “Edit Content” to adjust customer-facing details (name, address, refs, remarks) before sending.' : ' Content editing requires the receipts “edit” permission.'}
                             </div>
                         )}
                         {isIssued && editing && (

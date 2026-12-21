@@ -221,6 +221,10 @@ export default function MobileReceiptForm({ onBack, existingReceipt, initialData
                 updated_at: new Date().toISOString(),
             };
             if (existingReceipt) {
+                // Once issued, whatever is in the ledger stays as it was; only the details can be tidied here.
+                if (existingReceipt['Status'] !== 'Draft') {
+                    for (const k of ['RV No', 'RV Date', 'Inv No', 'Amount', 'Currency', 'Payment Method', 'Status', 'ItemsJSON'] as const) (payload as any)[k] = existingReceipt[k];
+                }
                 await updateRecord('Receipts', existingReceipt['RV No'], payload);
                 setReceipts(cur => cur ? cur.map(r => r['RV No'] === doc['RV No'] ? payload as Receipt : r) : [payload as Receipt]);
             } else {
@@ -270,7 +274,7 @@ export default function MobileReceiptForm({ onBack, existingReceipt, initialData
                         <MobileInput type="date" value={doc['RV Date']} onChange={v => set('RV Date', v)} />
                     </MobileField>
                     <MobileField label="Status" last={false}>
-                        <MobileSelect value={doc['Status']} onChange={v => set('Status', v)} options={STATUS_OPTIONS} placeholder="Status" />
+                        <MobileSelect value={doc['Status']} onChange={v => set('Status', v)} options={existingReceipt && existingReceipt['Status'] !== 'Draft' ? [existingReceipt['Status'] as string] : STATUS_OPTIONS.filter(o => o !== 'Cancelled')} placeholder="Status" />
                     </MobileField>
                     <MobileField label="Currency" last={false}>
                         <MobileSelect value={doc['Currency']} onChange={v => set('Currency', v)} options={CURRENCY_OPTIONS} placeholder="USD" />

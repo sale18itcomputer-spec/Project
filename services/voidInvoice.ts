@@ -28,7 +28,7 @@ export function voidProblem(invNo: string, status: string | undefined, receipts:
     const live = (receipts ?? []).filter(r => r.Status !== 'Cancelled' && r.Status !== 'Draft' && Math.abs(Number(r.Amount) || 0) > 0.005);
     const list = (found: Row[]) => found.map(r => `${r['RV No']} (${money(Number(r.Amount))})`).join(', ');
     const paid = live.filter(r => r['Inv No'] === invNo), used = live.filter(r => r.credit_memo_no === invNo);
-    if (paid.length) return `${invNo} has been paid: ${list(paid)}. It cannot be voided. If the money was given back, cancel the receipt first.`;
+    if (paid.length) return `${invNo} has been paid: ${list(paid)}. It cannot be voided. If the account was wrong, use Change Account on the receipt. If the money was given back, use Cancel Receipt first.`;
     if (used.length) return `Credit note ${invNo} is used on ${[...new Set(used.map(r => r['Inv No']))].join(', ')}: ${list(used)}. Cancel that receipt first.`;
     return null;
 }
