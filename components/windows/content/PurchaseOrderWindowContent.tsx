@@ -7,11 +7,13 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
 import { supabase } from '@/lib/supabase';
-import { convertPurchaseOrderToInventory, syncPurchaseOrderSerialsToInventory, hasInventoryForPO } from '@/services/inventoryApi';
+import { hasInventoryForPO } from '@/services/inventoryApi';
+import { purchaseTotals, rememberVendorPrices, savePurchaseOrder } from '@/services/purchaseOrder';
+import { newTicket } from '@/services/saveAll';
 import { Plus, Trash2, Save, ShoppingCart, Download, Loader2, Eye } from 'lucide-react';
 import { FormSection, FormInput, FormTextarea, FormSelect } from '@/components/common/FormControls';
 import { formatCurrencySmartly, stripHtml, hasLineItemContent, friendlyDbError } from '@/utils/formatters';
-import { formatToInputDate } from '@/utils/time';
+import { calcDueDate, formatToInputDate, toYmd } from '@/utils/time';
 import { generatePDF } from '@/lib/pdfClient';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import PdfPreviewPane from '@/components/pdf/PdfPreviewPane';
@@ -230,7 +232,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
 
     const [formData, setFormData] = useState<Partial<PurchaseOrder>>({
         po_number: '',
-        order_date: new Date().toISOString().split('T')[0],
+        order_date: toYmd(new Date()),
         delivery_date: '',
         payment_term: '',
         vendor_id: '',
@@ -319,13 +321,28 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     const showAddToInventoryChoice =
         !!existingPO && existingPO.status !== 'Completed' && formData.status === 'Completed' && poHasInventory === false;
 
-    const totals = useMemo(() => {
-        const sub_total = items.reduce((sum, item) => sum + (item.qty * item.unit_price), 0);
-        const isVAT = formData.tax_type === 'VAT';
-        const vat_amount = isVAT ? sub_total * 0.1 : 0;
-        const grand_total = sub_total + vat_amount;
-        return { sub_total, vat_amount, grand_total };
-    }, [items, formData.tax_type]);
+    // The supplier's bill is booked together with the goods, unless this order has one already.
+    const [poBill, setPoBill] = useState<{ bill_number: string; status: string } | null>(null);
+    useEffect(() => {
+        setPoBill(null);
+        if (!existingPO?.po_number) return;
+        let alive = true;
+        supabase.from('bills').select('bill_number, status').eq('po_reference', existingPO.po_number).order('status', { ascending: false }).limit(1)
+            .then(({ data }) => { if (alive) setPoBill(data?.[0] ?? null); });
+        return () => { alive = false; };
+    }, [existingPO?.po_number]);
+    const [billEdit, setBillEdit] = useState<{ book?: boolean; date?: string; dueDate?: string; vendorReference?: string }>({});
+    const billDate = billEdit.date ?? formatToInputDate(formData.order_date) ?? '';
+    const bill = {
+        book: billEdit.book ?? existingPO?.status !== 'Completed',
+        date: billDate, dueDate: billEdit.dueDate ?? calcDueDate(billDate, formData.payment_term), vendorReference: billEdit.vendorReference ?? '',
+    };
+    const showBill = formData.status === 'Completed' && (!poBill || poBill.status === 'draft') && (!showAddToInventoryChoice || addToInventory);
+
+    // Kept until the order is saved, so pressing Save again cannot create it twice.
+    const ticket = useRef(newTicket());
+
+    const totals = useMemo(() => purchaseTotals(items, formData.tax_type), [items, formData.tax_type]);
 
     const pdfOptions = useMemo(() => {
         const selectedVendor = vendors?.find(v => v.id === formData.vendor_id);
@@ -401,7 +418,11 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
         });
     }, [isPreviewOpen, previewWindowId, pdfOptions, signaturePadding, formData.po_number, formData.vendor_name, updateWindow]);
 
+    // Filled in once per order: a refresh of the list must not wipe what is being typed.
+    const loadedFor = useRef<string | null>(null);
     useEffect(() => {
+        if (loadedFor.current === (existingPO?.id ?? 'new')) return;
+        loadedFor.current = existingPO?.id ?? 'new';
         if (existingPO) {
             setFormData({
                 ...existingPO,
@@ -524,160 +545,26 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
             addToast('Add at least one line item before saving the PO.', 'error');
             return;
         }
-        // Block un-completing a PO that already materialised inventory — moving it
-        // out of Completed would orphan the stock/serials it created. Correct the
-        // inventory directly instead of reversing via the PO status.
-        if (existingPO?.status === 'Completed' && formData.status !== 'Completed' && formData.id) {
-            const hasInv = await hasInventoryForPO(formData.id).catch(() => false);
-            if (hasInv) {
-                addToast('This PO already added stock to Inventory — it can’t be moved out of Completed. Adjust the inventory directly instead.', 'error');
-                return;
-            }
-        }
         setIsSaving(true);
         try {
-            const { items: _, id: __, created_at: ___, updated_at: ____, ...cleanFormData } = formData as any;
-            const poPayload = {
-                ...cleanFormData,
-                ...totals,
-                order_date: cleanFormData.order_date || null,
-                delivery_date: cleanFormData.delivery_date || null,
-                vendor_id: cleanFormData.vendor_id || null,
-                created_by: cleanFormData.created_by || currentUser?.Name || 'System',
-                updated_at: new Date().toISOString()
-            };
-
-            let savedPoId = formData.id;
-            if (savedPoId) {
-                const { error } = await supabase.from('purchase_orders').update(poPayload).eq('id', savedPoId);
-                if (error) throw error;
-            } else {
-                const { data, error } = await supabase.from('purchase_orders').insert([poPayload]).select();
-                if (error) throw error;
-                savedPoId = (data as any)[0].id;
-            }
-
-            // Keep the existing lines until the new ones are safely in: delete + insert is
-            // not atomic, so a failed insert used to leave a saved PO with NO lines at all.
-            let previousItems: any[] = [];
-            if (formData.id) {
-                const { data: prev } = await supabase.from('purchase_order_items').select('*').eq('po_id', savedPoId);
-                previousItems = prev ?? [];
-                await supabase.from('purchase_order_items').delete().eq('po_id', savedPoId);
-            }
-
-            // Last line of defence: a typed/odd-path line may arrive without brand/category.
-            // Resolve them from the pricelist by code so the bill never routes branded
-            // stock to 12600 Other Accessories.
-            const plFor = (code?: string) => code
-                ? (pricelist ?? []).find(p => p.Code && p.Code.toLowerCase() === code.toLowerCase())
-                : undefined;
-            const itemsPayload = items.map(item => ({
-                po_id: savedPoId,
-                line_number: item.line_number,
-                item_number: item.item_number,
-                // A model_name equal to the code means the lookup never ran (the code was
-                // copied through to inventory and then to SOs/invoices as the "model").
-                model_name: (!item.is_promotion && (!item.model_name?.trim() || item.model_name.trim().toLowerCase() === (item.item_number ?? '').trim().toLowerCase())
-                    ? plFor(item.item_number)?.Model : undefined) || item.model_name || '',
-                description: item.description,
-                qty: item.qty,
-                unit_price: item.unit_price,
-                brand: item.brand?.trim() || (item.is_promotion ? '' : plFor(item.item_number)?.Brand) || '',
-                category: item.category?.trim() || (item.is_promotion ? '' : plFor(item.item_number)?.Category) || '',
-                serial_number: item.serial_number ?? '',
-                // The pricelist store normalises null columns to '' — an empty string is not nullish,
-                // so it used to reach the integer column and fail the whole line insert.
-                warranty_months: (() => {
-                    const w: unknown = item.warranty_months ?? (item.is_promotion ? null : plFor(item.item_number)?.warranty_months);
-                    if (w === null || w === undefined || w === '') return null;
-                    const n = Number(w);
-                    return Number.isFinite(n) ? Math.trunc(n) : null;
-                })(),
-                is_promotion: item.is_promotion ?? false,
-            }));
-
-            const { error: itemsError } = await supabase.from('purchase_order_items').insert(itemsPayload);
-            if (itemsError) {
-                if (previousItems.length > 0) {
-                    // Put the original lines back (`total` is a generated column, so it is dropped).
-                    const restore = previousItems.map(({ total: _t, ...row }) => row);
-                    const { error: restoreError } = await supabase.from('purchase_order_items').insert(restore);
-                    if (restoreError) console.error('Could not restore PO lines after a failed save:', restoreError);
-                }
-                throw itemsError;
-            }
-
+            // The order, its stock, serial numbers and bill are saved together or not at all.
+            const by = currentUser?.Name || 'System';
+            const saved = await savePurchaseOrder({
+                ticket: ticket.current, po: formData, items, pricelist, vendorPricelist, createdBy: by,
+                addToStock: !showAddToInventoryChoice || addToInventory,
+                bill: showBill && bill.book ? { date: bill.date, dueDate: bill.dueDate, vendorReference: bill.vendorReference } : null,
+            });
+            ticket.current = newTicket();
+            if (saved.stockLines) addToast(`${saved.stockLines} item(s) added to Inventory`, 'success');
+            if (saved.billNo) addToast(`${saved.billNo} booked for ${formatCurrencySmartly(saved.billTotal, formData.currency || 'USD')}`, 'success');
             if (formData.status === 'Completed') {
-                // No JE here — accounting flows PO → Bill → JE.
-                // The Bill tab creates the DR Inventory / CR AP entry when posted.
-
                 try {
-                    const pricelistPayload = items
-                        .filter(item => !item.is_promotion && (item.item_number || item.description))
-                        .map(item => ({
-                            vendor_id: formData.vendor_id,
-                            // Never write a blank brand: a blank vendor row shadows the main
-                            // pricelist entry in the PO item picker (see POItemCombobox).
-                            brand: item.brand?.trim()
-                                || (pricelist ?? []).find(p => p.Code && p.Code.toLowerCase() === (item.item_number ?? '').toLowerCase())?.Brand
-                                || '',
-                            model_name: item.item_number || stripHtml(item.description).substring(0, 50) || 'N/A',
-                            specification: stripHtml(item.description),
-                            dealer_price: item.unit_price,
-                            currency: formData.currency || 'USD',
-                            status: 'Available' as const,
-                            created_by: currentUser?.Name || 'System'
-                        }));
-
-                    if (pricelistPayload.length > 0) {
-                        // Skip models already on this vendor's pricelist, so re-saving a
-                        // Completed PO can't append the same items over and over.
-                        const models = pricelistPayload.map(p => p.model_name);
-                        const { data: existingVpl } = await supabase
-                            .from('vendor_pricelist')
-                            .select('model_name')
-                            .eq('vendor_id', formData.vendor_id)
-                            .in('model_name', models);
-                        const existingModels = new Set((existingVpl ?? []).map(v => v.model_name));
-                        const toInsert = pricelistPayload.filter(p => !existingModels.has(p.model_name));
-                        if (toInsert.length > 0) {
-                            const { error: priceError } = await supabase.from('vendor_pricelist').insert(toInsert);
-                            if (priceError) throw priceError;
-                            addToast(`${toInsert.length} item(s) added to Vendor Pricelist!`, 'success');
-                        }
-                    }
-                } catch (pe: any) {
-                    addToast(`PO saved, but pricelist sync failed: ${pe.message}`, 'info');
-                }
-
-                // ── Auto-convert PO → Inventory (non-fatal, guarded against double-conversion) ──
-                // Skipped when the user marked an inventory-less PO as already received.
-                if (!showAddToInventoryChoice || addToInventory) try {
-                    const result = await convertPurchaseOrderToInventory(
-                        { ...formData, id: savedPoId, po_number: formData.po_number || '' } as PurchaseOrder,
-                        items,
-                        { pricelist, vendorPricelist, createdBy: currentUser?.Name || 'System' }
-                    );
-                    if (result.resynced) {
-                        if (result.count > 0) addToast(`Inventory synced from PO update (${result.count} item(s)).`, 'success');
-                    } else if (result.converted) {
-                        addToast(`${result.count} item(s) added to Inventory!`, 'success');
-                    }
-                } catch (ie: any) {
-                    // Non-fatal: PO is already saved — just warn
-                    addToast(`PO saved, but inventory sync failed: ${ie.message}`, 'info');
-                }
+                    const added = await rememberVendorPrices(formData, items, pricelist, by);
+                    if (added) addToast(`${added} item(s) added to Vendor Pricelist`, 'success');
+                } catch (e: any) { addToast(`${saved.poNumber} is saved, but the vendor pricelist was not updated: ${e.message}`, 'info'); }
             }
 
-            // Keep inventory serials in sync with the PO — updates rows already
-            // committed to inventory (no re-convert needed), so a serial added to
-            // the PO after conversion flows through to the existing stock rows.
-            try {
-                await syncPurchaseOrderSerialsToInventory(savedPoId, items, currentUser?.Name || 'System');
-            } catch { /* non-fatal — the PO itself is already saved */ }
-
-            addToast('Purchase Order saved successfully!', 'success');
+            addToast(`${saved.poNumber} saved`, 'success');
             await refetchData();
             closeWindow(previewWindowId);
             closeWindow(windowId);
@@ -777,6 +664,24 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                                 Untick if the goods were already received/booked — the PO is then closed without creating any stock.
                             </span>
                         </label>
+                    )}
+                    {showBill && (
+                        <div className="md:col-span-2 rounded-lg border border-border bg-muted/40 p-3 space-y-3">
+                            <label className="flex items-start gap-2 text-xs text-foreground">
+                                <input type="checkbox" className="mt-0.5" checked={bill.book} onChange={e => setBillEdit(p => ({ ...p, book: e.target.checked }))} />
+                                <span>
+                                    <strong>{poBill ? `Update and post ${poBill.bill_number}` : "Book the supplier's bill"}{totals.grand_total > 0 ? ` (${formatCurrencySmartly(totals.grand_total, formData.currency || 'USD')})` : ''}.</strong>{' '}
+                                    Saved together with the stock. Untick to enter it in Accounting later.
+                                </span>
+                            </label>
+                            {bill.book && (
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <FormInput name="bill_reference" label="Supplier Invoice No." value={bill.vendorReference} onChange={e => setBillEdit(p => ({ ...p, vendorReference: e.target.value }))} />
+                                    <FormInput name="bill_date" label="Bill Date" type="date" value={bill.date} onChange={e => setBillEdit(p => ({ ...p, date: e.target.value }))} />
+                                    <FormInput name="bill_due_date" label="Pay By" type="date" value={bill.dueDate} onChange={e => setBillEdit(p => ({ ...p, dueDate: e.target.value }))} />
+                                </div>
+                            )}
+                        </div>
                     )}
                     <FormInput name="order_date" label="Order Date" value={formData.order_date || ''} onChange={handleInputChange} type="date" />
                     <FormInput name="delivery_date" label="Delivery Date" value={formData.delivery_date || ''} onChange={handleInputChange} type="date" />

@@ -1,15 +1,18 @@
 'use client';
 
-import { formatDisplayDate } from '@/utils/time';
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { formatDisplayDate, toYmd } from '@/utils/time';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Bill, BillLine, BillVendor, ChartOfAccount, PurchaseOrder } from '../../../types';
 import {
     fetchBills, createBill, updateBill, deleteBill,
     postBill, unpostBill, markBillPaid, getNextBillNumber,
-    fetchOrphanedBills,
+    fetchOrphanedBills, BillLineInput,
 } from '../../../services/billsApi';
 import { fetchBillVendors } from '../../../services/billVendorsApi';
-import { BRAND_ACCOUNT_MAP, normalizeBrand } from '../../../services/accountingApi';
+import { PAYMENT_METHOD_TO_ACCOUNT } from '../../../services/accountingApi';
+import { stockAccount } from '../../../services/purchaseOrder';
+import { newTicket } from '../../../services/saveAll';
+import { useBankAccounts } from '../../../hooks/useBankAccounts';
 import { readRecords } from '../../../services/api';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -26,17 +29,10 @@ import { Z } from '../../../lib/zIndex';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-// Route a bill line to the right inventory account from its brand, using the
-// canonical BRAND_ACCOUNT_MAP (single source of truth in accountingApi) so this
-// never drifts. normalizeBrand handles diacritics/casing; unknown brands fall
-// back to 12600 · Other Accessories.
-const getBillInventoryAccount = (brand?: string) =>
-    BRAND_ACCOUNT_MAP[normalizeBrand(brand ?? '')]?.inventory ?? '12600';
-
 const fmt = (n: number) =>
     n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const getTodayISO = () => new Date().toISOString().split('T')[0];
+const getTodayISO = () => toYmd(new Date());
 
 const STATUS_BADGE: Record<string, string> = {
     draft:  'bg-muted text-muted-foreground border border-border',
@@ -93,17 +89,22 @@ const emptyLine = (): DraftLine => ({
 
 const PayModal: React.FC<{
     bill: Bill;
-    onConfirm: (params: { paymentDate: string; paymentMethod: string; paymentReference: string }) => void;
+    onConfirm: (params: { paymentDate: string; paymentMethod: string; paymentReference: string; bankAccount?: string }) => void;
     onClose: () => void;
 }> = ({ bill, onConfirm, onClose }) => {
     const [date, setDate]   = useState(getTodayISO());
     const [method, setMethod] = useState('ABA');
     const [ref, setRef]     = useState('');
+    const isCredit = bill.total_amount < 0; // the supplier owes us
+    const bankAccounts = useBankAccounts();
+    const [chosen, setChosen] = useState('');
+    const account = chosen || PAYMENT_METHOD_TO_ACCOUNT[method] || '11100';
     return (
         <div className="fixed inset-0 flex items-center justify-center bg-black/50" style={{ zIndex: Z.MODAL - 10 }} onClick={onClose}>
             <div className="bg-card border border-border rounded-2xl shadow-xl w-full max-w-md p-6" style={{ zIndex: Z.MODAL }} onClick={e => e.stopPropagation()}>
-                <h3 className="text-base font-semibold text-foreground mb-4">Mark as Paid — {bill.bill_number}</h3>
-                <p className="text-sm text-muted-foreground mb-4">Amount: <strong className="text-foreground">${fmt(bill.total_amount)}</strong></p>
+                <h3 className="text-base font-semibold text-foreground mb-4">{isCredit ? 'Credit received' : 'Mark as Paid'} — {bill.bill_number}</h3>
+                <p className="text-sm text-muted-foreground mb-4">Amount: <strong className="text-foreground">${fmt(Math.abs(bill.total_amount))}</strong></p>
+                {isCredit && <p className="text-xs text-muted-foreground mb-4">{bill.vendor_name} paid this to us, or took it off a payment. If it was taken off, use the same date and account as that payment.</p>}
                 <div className="space-y-3">
                     <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">Payment Date</label>
@@ -118,6 +119,14 @@ const PayModal: React.FC<{
                         </select>
                     </div>
                     <div>
+                        <label className="block text-xs font-medium text-muted-foreground mb-1">{isCredit ? 'Received In' : 'Paid From'}</label>
+                        <select value={account} onChange={e => setChosen(e.target.value)}
+                            className="w-full h-9 px-3 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-ring">
+                            {bankAccounts.length === 0 && <option value={account}>{account}</option>}
+                            {bankAccounts.map(a => <option key={a.account_number} value={a.account_number}>{a.account_number} · {a.account_name}</option>)}
+                        </select>
+                    </div>
+                    <div>
                         <label className="block text-xs font-medium text-muted-foreground mb-1">Reference (optional)</label>
                         <input type="text" value={ref} onChange={e => setRef(e.target.value)} placeholder="Transaction ID / Cheque no."
                             className="w-full h-9 px-3 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-ring" />
@@ -125,8 +134,8 @@ const PayModal: React.FC<{
                 </div>
                 <div className="flex gap-2 mt-5 justify-end">
                     <Button variant="outline" onClick={onClose}>Cancel</Button>
-                    <Button variant="success" onClick={() => onConfirm({ paymentDate: date, paymentMethod: method, paymentReference: ref })}>
-                        Confirm Payment
+                    <Button variant="success" onClick={() => onConfirm({ paymentDate: date, paymentMethod: method, paymentReference: ref, bankAccount: account })}>
+                        {isCredit ? 'Confirm Credit' : 'Confirm Payment'}
                     </Button>
                 </div>
             </div>
@@ -151,6 +160,7 @@ const BillFormModal: React.FC<{
             bill_type: bill.bill_type,
             vendor_name: bill.vendor_name ?? '',
             po_reference: bill.po_reference ?? '',
+            vendor_reference: bill.vendor_reference ?? '',
             bill_date: bill.bill_date,
             due_date: bill.due_date ?? '',
             description: bill.description,
@@ -223,8 +233,9 @@ const BillFormModal: React.FC<{
             alert('Each line needs an account and an amount of 0 or more.');
             return;
         }
-        if (netAmt <= 0) {
-            alert('The bill must net to a positive amount payable.');
+        // Only Purchase Discount lines = a credit from the supplier.
+        if (netAmt === 0 || (netAmt < 0 && grossAmt > 0)) {
+            alert('The discount cannot be equal to or higher than the bill. For a credit from the supplier, enter only 70200 Purchase Discount lines.');
             return;
         }
         const mappedLines = lines.map(l => ({
@@ -234,7 +245,7 @@ const BillFormModal: React.FC<{
             unit_price: parseFloat(l.unit_price) || parseFloat(l.amount) || 0,
             amount: parseFloat(l.amount),
         }));
-        onSave({ ...header, due_date: header.due_date || null, total_amount: netAmt }, mappedLines);
+        onSave({ ...header, due_date: header.due_date || null, total_amount: Math.round(netAmt * 100) / 100 } as any, mappedLines);
     };
 
     return (
@@ -330,7 +341,7 @@ const BillFormModal: React.FC<{
                                                         description: item.description || item.model_name || item.item_number || '',
                                                         account_number: item.is_promotion
                                                             ? '70200'
-                                                            : getBillInventoryAccount(
+                                                            : stockAccount(
                                                                 String(item.brand ?? '').trim() || brandByCode.get(String(item.item_number ?? '').toLowerCase()),
                                                             ),
                                                         qty:        String(item.qty ?? 1),
@@ -535,6 +546,10 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [formBill, setFormBill] = useState<Bill | null | 'new'>('new' as never);
     const [showForm, setShowForm] = useState(false);
+    // One ticket per action and bill, so a second press cannot book it twice.
+    const tickets = useRef<Record<string, string>>({});
+    const ticketFor = (action: string) => (tickets.current[action] ??= newTicket());
+    const done = (action: string) => { delete tickets.current[action]; };
     const [nextNumber, setNextNumber] = useState('BILL-0001');
     const [payTarget, setPayTarget] = useState<Bill | null>(null);
     const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -582,14 +597,15 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
         if (billLockMsg) { addToast(billLockMsg, 'error'); return; }
         try {
             if (formBill && (formBill as Bill).id) {
-                const updated = await updateBill((formBill as Bill).id!, header, lines);
+                const updated = await updateBill(ticketFor('form'), (formBill as Bill).id!, header, lines as BillLineInput[]);
                 setBills(prev => prev.map(b => b.id === updated.id ? updated : b));
                 addToast('Bill updated.', 'success');
             } else {
-                const created = await createBill(header, lines);
+                const created = await createBill(ticketFor('form'), header, lines as BillLineInput[]);
                 setBills(prev => [created, ...prev]);
-                addToast('Bill created.', 'success');
+                addToast(`${created.bill_number} created.`, 'success');
             }
+            done('form');
             setShowForm(false);
         } catch (e: unknown) {
             addToast((e as Error).message, 'error');
@@ -624,7 +640,8 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
         }
         setBusy(b => ({ ...b, [bill.id!]: true }));
         try {
-            const updated = await postBill(bill.id!, currentUser?.Email ?? 'system');
+            const updated = await postBill(ticketFor('post' + bill.id), bill.id!, currentUser?.Email ?? 'system');
+            done('post' + bill.id);
             setBills(prev => [updated, ...prev.filter(b => b.id !== updated.id)]);
             addToast(`${bill.bill_number} posted — JE created.`, 'success');
         } catch (e: unknown) {
@@ -637,7 +654,8 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
     const handleUnpost = async (bill: Bill) => {
         setBusy(b => ({ ...b, [bill.id!]: true }));
         try {
-            const updated = await unpostBill(bill.id!);
+            const updated = await unpostBill(ticketFor('unpost' + bill.id), bill.id!);
+            done('unpost' + bill.id);
             setBills(prev => prev.map(b => b.id === updated.id ? updated : b));
             addToast(`${bill.bill_number} unposted.`, 'success');
         } catch (e: unknown) {
@@ -647,11 +665,12 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
         }
     };
 
-    const handlePay = async (params: { paymentDate: string; paymentMethod: string; paymentReference: string }) => {
+    const handlePay = async (params: { paymentDate: string; paymentMethod: string; paymentReference: string; bankAccount?: string }) => {
         if (!payTarget?.id) return;
         setBusy(b => ({ ...b, [payTarget.id!]: true }));
         try {
-            const updated = await markBillPaid(payTarget.id, { ...params, createdBy: currentUser?.Email ?? 'system' });
+            const updated = await markBillPaid(ticketFor('pay' + payTarget.id), payTarget.id, { ...params, createdBy: currentUser?.Email ?? 'system' });
+            done('pay' + payTarget.id);
             setBills(prev => prev.map(b => b.id === updated.id ? updated : b));
             addToast(`${payTarget.bill_number} marked paid — payment JE created.`, 'success');
             setPayTarget(null);
@@ -820,7 +839,7 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
                                         </td>
                                         <td className="px-3 py-2.5 text-xs text-muted-foreground tabular-nums">{formatDisplayDate(bill.bill_date)}</td>
                                         <td className="px-3 py-2.5 text-xs text-muted-foreground tabular-nums">{formatDisplayDate(bill.due_date) || '—'}</td>
-                                        <td className="px-3 py-2.5 text-sm font-semibold text-foreground tabular-nums text-right">${fmt(bill.total_amount)}</td>
+                                        <td className="px-3 py-2.5 text-sm font-semibold text-foreground tabular-nums text-right">{bill.total_amount < 0 ? '-' : ''}${fmt(Math.abs(bill.total_amount))}</td>
                                         <td className="px-3 py-2.5 text-center">
                                             <span className={`px-2 py-0.5 rounded text-[11px] font-medium capitalize ${STATUS_BADGE[bill.status]}`}>
                                                 {bill.status}
@@ -852,7 +871,7 @@ const BillsTab: React.FC<Props> = ({ accounts }) => {
                                                         </button>
                                                         <button onClick={() => setPayTarget(bill)} disabled={busy[bill.id!]}
                                                             className="px-2 py-0.5 rounded text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-700 disabled:opacity-50">
-                                                            Mark Paid
+                                                            {bill.total_amount < 0 ? 'Credit received' : 'Mark Paid'}
                                                         </button>
                                                     </>
                                                 )}

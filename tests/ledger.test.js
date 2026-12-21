@@ -73,12 +73,12 @@ test('a posted entry cannot be edited or deleted', async () => {
 const bill = { id: 'b1', bill_number: 'BILL-1', status: 'draft', bill_date: '2026-12-01', vendor_name: 'Vendor', description: 'Stock', vendor_reference: 'V-77', po_reference: null };
 const billLine = { bill_id: 'b1', account_number: '12100', amount: 600, description: 'Notebook' };
 
-test('a bill posts once, even if its status was lost after posting', async () => {
+test('a bill posts once, even if its status was changed back by hand', async () => {
     const { db, load } = startApp({ bills: [bill], bill_lines: [billLine] });
     const { postBill } = load('services/billsApi');
-    await postBill('b1', 'Test');
+    await postBill(crypto.randomUUID(), 'b1', 'Test');
     db.rows('bills')[0].status = 'draft';
-    await postBill('b1', 'Test');
+    await assert.rejects(postBill(crypto.randomUUID(), 'b1', 'Test'), /already has a journal entry/);
     assert.equal(db.rows('journal_entries').length, 1);
     assert.equal(balance(db, '20000'), -600);
     assert.equal(db.rows('journal_entries')[0].reference, 'BILL-1', 'the vendor number must never become the reference');
@@ -87,7 +87,7 @@ test('a bill posts once, even if its status was lost after posting', async () =>
 test('a bill for a purchase order that is already booked does not book it again', async () => {
     const { db, load } = startApp({ bills: [{ ...bill, po_reference: 'PO-1' }], bill_lines: [billLine] });
     await load('services/accountingApi').autoPostPurchaseOrderJournal({ ...by, poNumber: 'PO-1', items: [{ brand: 'ASUS', qty: 1, unit_price: 600 }] });
-    await load('services/billsApi').postBill('b1', 'Test');
+    await load('services/billsApi').postBill(crypto.randomUUID(), 'b1', 'Test');
     assert.equal(db.rows('journal_entries').length, 1);
 });
 

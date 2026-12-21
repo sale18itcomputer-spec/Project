@@ -1,6 +1,6 @@
 /**
  * All-or-nothing saves. Collect every step of one business action and send them together: the
- * database saves all of them or none (see supabase/migrations/20261216_save_all.sql).
+ * database saves all of them or none (see supabase/migrations/20261221_purchases_and_credit_notes.sql).
  */
 import { supabase } from '../lib/supabase';
 import { broadcastDataChange } from '../lib/dataSync';
@@ -13,8 +13,13 @@ export type SaveStep =
     | { do: 'insert'; table: string; row: Row; as?: string }
     /** `match` must still describe the row as the app saw it. `rows: null` = any number of rows. */
     | { do: 'update'; table: string; match: Row; set: Row; rows?: number | null; message?: string; as?: string }
-    /** A journal entry. Its number is given by the database. */
-    | { do: 'entry'; header: Row; lines: { account_number: string; description: string; debit: number; credit: number }[]; as?: string }
+    /** Lines of a purchase order or bill only. */
+    | { do: 'delete'; table: 'purchase_order_items' | 'bill_lines'; match: Row; rows?: number | null }
+    /**
+     * A journal entry. Its number is given by the database; later steps write its id as {{as_id}}.
+     * `replace` fills in again an entry that was unposted for correction.
+     */
+    | { do: 'entry'; header: Row; lines: { account_number: string; description: string; debit: number; credit: number }[]; as?: string; replace?: boolean }
     | { do: 'not_overpaid'; table: string; inv_no: string }
     | { do: 'credit_left'; table: string; memo: string; total: number };
 

@@ -1,16 +1,35 @@
 // Loads the app's real TypeScript for a test, with lib/supabase swapped for the pretend database.
 const fs = require('node:fs');
 const path = require('node:path');
-const ts = require('typescript');
+const os = require('node:os');
+const { createHash } = require('node:crypto');
 const { FakeDb } = require('./fakeDb');
 const { oldBugs } = require('./oldBugs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const compiled = new Map();
+/** The wait before a lost save is sent again is a formality here; longer limits stay as they are. */
+const soon = (fn, ms, ...args) => setTimeout(fn, ms === 1500 ? 5 : ms, ...args);
 
 // `npm run test:prove` sets this: the named old bug is put back in memory, never in the file.
 const bug = process.env.OLD_BUG ? oldBugs.find(b => b.name === process.env.OLD_BUG) : null;
 if (process.env.OLD_BUG && !bug) throw new Error(`Unknown OLD_BUG ${process.env.OLD_BUG}`);
+
+// Compiled code is kept in the temp folder under a hash of its source, so each run compiles only what changed.
+const CACHE = path.join(os.tmpdir(), 'lpt-erp-tests');
+function transpile(fileName, source) {
+    const cached = path.join(CACHE, `${createHash('sha256').update(`${process.version}|1|${fileName}|${source}`).digest('hex')}.js`);
+    try { return fs.readFileSync(cached, 'utf8'); } catch { /* not compiled yet */ }
+    const ts = require('typescript');
+    const { outputText } = ts.transpileModule(source, {
+        fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    });
+    fs.mkdirSync(CACHE, { recursive: true });
+    const draft = `${cached}.${process.pid}`; // test files run side by side: never leave a half-written file
+    fs.writeFileSync(draft, outputText);
+    fs.renameSync(draft, cached);
+    return outputText;
+}
 
 function compile(file) {
     if (!compiled.has(file)) {
@@ -19,10 +38,7 @@ function compile(file) {
             if (!source.includes(bug.now)) throw new Error(`Old bug "${bug.name}": its code in ${bug.file} has changed, update tests/support/oldBugs.js`);
             source = source.replaceAll(bug.now, () => bug.before);
         }
-        compiled.set(file, ts.transpileModule(source, {
-            fileName: file,
-            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-        }).outputText);
+        compiled.set(file, transpile(file, source));
     }
     return compiled.get(file);
 }
@@ -43,7 +59,7 @@ function startApp(tables) {
             if (!found) throw new Error(`Cannot find ${id} from ${file}`);
             return load(found);
         };
-        new Function('module', 'exports', 'require', `${compile(file)}\n//# sourceURL=${file.replace(/\\/g, '/')}`)(mod, mod.exports, req);
+        new Function('module', 'exports', 'require', 'setTimeout', `${compile(file)}\n//# sourceURL=${file.replace(/\\/g, '/')}`)(mod, mod.exports, req, soon);
         return mod.exports;
     };
     return { db, load: rel => load(path.join(ROOT, `${rel}.ts`)) };

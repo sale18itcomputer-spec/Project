@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { PurchaseOrder } from "../../../types";
 import { useData } from "../../../contexts/DataContext";
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
-import { formatDisplayDate } from "../../../utils/time";
+import { calcDueDate, formatDisplayDate, formatToInputDate } from "../../../utils/time";
 import { useWindowManager } from "../../../contexts/WindowManagerContext";
 import PurchaseOrderWindowContent from "../../windows/content/PurchaseOrderWindowContent";
 import { formatCurrencySmartly } from "../../../utils/formatters";
@@ -13,7 +13,8 @@ import { DataTableColumnToggle } from "../../common/DataTableColumnToggle";
 import { useToast } from "../../../contexts/ToastContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { supabase } from "../../../lib/supabase";
-import { convertPurchaseOrderToInventory } from "../../../services/inventoryApi";
+import { savePurchaseOrder } from "../../../services/purchaseOrder";
+import { newTicket } from "../../../services/saveAll";
 import ConfirmationModal from "../../modals/ConfirmationModal";
 import { Badge } from "../../ui/badge";
 import { localStorageGet, localStorageSet } from '../../../utils/storage';
@@ -106,6 +107,15 @@ const PurchaseOrderDashboard: React.FC<{ initialPayload?: any }> = () => {
 
         const poId = poToDelete.id;
         try {
+            // Its stock and bill would stay behind without the order they came from.
+            const [{ count: lots }, { count: bills }] = await Promise.all([
+                supabase.from('inventory').select('id', { count: 'exact', head: true }).eq('po_id', poId),
+                supabase.from('bills').select('id', { count: 'exact', head: true }).eq('po_reference', poToDelete.po_number),
+            ]);
+            if (lots !== 0 || bills !== 0) {
+                addToast(`${poToDelete.po_number} has stock or a bill and cannot be deleted.`, 'error');
+                return;
+            }
             const { error } = await supabase
                 .from('purchase_orders')
                 .delete()
@@ -142,21 +152,19 @@ const PurchaseOrderDashboard: React.FC<{ initialPayload?: any }> = () => {
                 return;
             }
 
-            const result = await convertPurchaseOrderToInventory(po, items, {
-                pricelist,
-                vendorPricelist,
-                createdBy: currentUser?.Name ?? 'System',
+            // The goods and, when it is not booked yet, the supplier's bill are saved together.
+            const { count } = await supabase.from('inventory').select('id', { count: 'exact', head: true }).eq('po_id', po.id);
+            if (count) { addToast(`${po.po_number} is already in Inventory.`, 'info'); return; }
+            const { data: bills } = await supabase.from('bills').select('bill_number, status').eq('po_reference', po.po_number);
+            const saved = await savePurchaseOrder({
+                ticket: newTicket(), po: { ...po, status: 'Completed' }, items, pricelist, vendorPricelist,
+                createdBy: currentUser?.Name ?? 'System', addToStock: true,
+                bill: bills?.some(b => b.status !== 'draft') ? null : { date: formatToInputDate(po.order_date), dueDate: calcDueDate(formatToInputDate(po.order_date), po.payment_term) },
             });
-
-            if (result.resynced) {
-                addToast(result.count > 0
-                    ? `Inventory synced from PO ${po.po_number} (${result.count} item(s) updated).`
-                    : `PO ${po.po_number} inventory is already up to date.`, 'success');
-            } else if (result.converted) {
-                addToast(`${result.count} item(s) from PO ${po.po_number} added to Inventory!`, 'success');
-            } else {
-                addToast('No line items with quantity > 0 found on this PO.', 'error');
-            }
+            addToast(saved.stockLines
+                ? `${saved.stockLines} item(s) from ${po.po_number} added to Inventory${saved.billNo ? `, ${saved.billNo} booked` : ''}`
+                : 'No line items with quantity > 0 found on this PO.', saved.stockLines ? 'success' : 'error');
+            setPurchaseOrders(current => current?.map(x => x.id === po.id ? { ...x, status: 'Completed' } : x) ?? null);
         } catch (err: any) {
             addToast(`Failed to convert to inventory: ${err.message}`, 'error');
         } finally {

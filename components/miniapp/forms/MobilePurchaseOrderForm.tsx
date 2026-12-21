@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { PurchaseOrder, PurchaseOrderItem } from '@/types';
 import { useData } from '@/contexts/MiniAppDataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { supabase } from '@/lib/supabase';
-import { formatToInputDate } from '@/utils/time';
+import { calcDueDate, formatToInputDate } from '@/utils/time';
+import { purchaseTotals, savePurchaseOrder } from '@/services/purchaseOrder';
+import { newTicket } from '@/services/saveAll';
 import { Trash2, Plus } from 'lucide-react';
 import { haptic } from '@/lib/miniapp/telegramShare';
 import {
@@ -35,7 +37,7 @@ interface Props {
 }
 
 export default function MobilePurchaseOrderForm({ onBack, existingPO, initialData }: Props) {
-    const { vendors } = useData();
+    const { vendors, pricelist, vendorPricelist } = useData();
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
@@ -103,9 +105,8 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
     }, [existingPO, currentUser, initialData]);
 
     const totals = useMemo(() => {
-        const sub = items.reduce((s, i) => s + (i.qty * i.unit_price), 0);
-        const vat = doc.tax_type === 'VAT' ? sub * 0.1 : 0;
-        return { sub, vat, grand: sub + vat };
+        const t = purchaseTotals(items, doc.tax_type);
+        return { sub: t.sub_total, vat: t.vat_amount, grand: t.grand_total };
     }, [items, doc.tax_type]);
 
     const handleVendorSelect = (vendorId: string) => {
@@ -132,6 +133,9 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
         setItems(p => p.filter((_, i) => i !== idx).map((it, i) => ({ ...it, line_number: i + 1 })));
     };
 
+    // Kept until the order is saved, so pressing Save again cannot create it twice.
+    const ticket = useRef(newTicket());
+
     const handleSave = async () => {
         if (!doc.vendor_name && !doc.vendor_id) {
             addToast('Please select or enter a vendor name', 'error');
@@ -139,40 +143,13 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
         }
         setIsSaving(true);
         try {
-            const { items: _, id: __, created_at: ___, updated_at: ____, ...cleanDoc } = doc as any;
-            const poPayload = {
-                ...cleanDoc,
-                sub_total: totals.sub,
-                vat_amount: totals.vat,
-                grand_total: totals.grand,
-                order_date: cleanDoc.order_date || null,
-                delivery_date: cleanDoc.delivery_date || null,
-                created_by: cleanDoc.created_by || currentUser?.Name || 'System',
-                updated_at: new Date().toISOString(),
-            };
-
-            let poId = doc.id;
-            if (poId) {
-                const { error } = await supabase.from('purchase_orders').update(poPayload).eq('id', poId);
-                if (error) throw error;
-            } else {
-                const { data, error } = await supabase.from('purchase_orders').insert([poPayload]).select();
-                if (error) throw error;
-                poId = (data as any)[0].id;
-            }
-            if (doc.id) await supabase.from('purchase_order_items').delete().eq('po_id', poId);
-            const itemsPayload = items.map(it => ({
-                po_id: poId,
-                line_number: it.line_number,
-                item_number: it.item_number,
-                description: it.description,
-                qty: it.qty,
-                unit_price: it.unit_price,
-            }));
-            const { error: itemsErr } = await supabase.from('purchase_order_items').insert(itemsPayload);
-            if (itemsErr) throw itemsErr;
-
-            addToast(`PO ${doc.po_number} saved!`, 'success');
+            // Completing it on the phone also adds the goods to stock and books the supplier's bill.
+            const saved = await savePurchaseOrder({
+                ticket: ticket.current, po: doc, items, pricelist, vendorPricelist, createdBy: currentUser?.Name || 'System', addToStock: existingPO?.status !== 'Approved',
+                bill: doc.status === 'Completed' && existingPO?.status !== 'Completed' ? { date: doc.order_date || today(), dueDate: calcDueDate(doc.order_date, doc.payment_term) } : null,
+            });
+            ticket.current = newTicket();
+            addToast([`${saved.poNumber} saved`, saved.stockLines && `${saved.stockLines} item(s) in stock`, saved.billNo && `${saved.billNo} booked`].filter(Boolean).join(', '), 'success');
             onBack();
         } catch (err: any) {
             addToast(err.message || 'Failed to save', 'error');

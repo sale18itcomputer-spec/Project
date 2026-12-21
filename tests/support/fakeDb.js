@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 
 const UNIQUE = {
     journal_entries: 'entry_number', serial_numbers: 'serial_number', invoices: 'Inv No', b2b_invoices: 'Inv No',
-    receipts: 'RV No', b2b_receipts: 'RV No',
+    receipts: 'RV No', b2b_receipts: 'RV No', bills: 'bill_number', purchase_orders: 'po_number',
 };
 const INTEGER = { inventory: ['warranty_months'], purchase_order_items: ['warranty_months'], serial_numbers: ['warranty_period_months'] };
 const DEFAULTS = { serial_numbers: { stock_status: 'In Stock', status: 'Active', so_no: '' } };
@@ -47,7 +47,7 @@ class FakeDb {
         return problem ? { error: { message: problem } } : { data: wanted.map(row => this.add(table, row)) };
     }
 
-    /** The rules of save_all in supabase/migrations/20261216_save_all.sql: all steps or none. */
+    /** The rules of save_all in supabase/migrations/20261221_purchases_and_credit_notes.sql: all steps or none. */
     saveAll(key, about, steps) {
         const planned = this.failures.findIndex(f => f.table === 'save_all');
         const failure = planned >= 0 ? this.failures.splice(planned, 1)[0] : null;
@@ -73,14 +73,29 @@ class FakeDb {
                     if (want !== null && hit.length !== want) throw new Error(step.message ?? `${step.table} changed while you were working`);
                     hit.forEach(row => Object.assign(row, structuredClone(step.set)));
                     if (step.as) rows[step.as] = structuredClone(hit[0]);
+                } else if (step.do === 'delete') {
+                    if (!['purchase_order_items', 'bill_lines'].includes(step.table)) throw new Error(`save_all may not delete from ${step.table}`);
+                    const hit = this.rows(step.table).filter(row => Object.entries(step.match).every(m => fits(row, m)));
+                    const want = 'rows' in step ? step.rows : 1;
+                    if (want !== null && hit.length !== want) throw new Error(`${step.table} changed while you were working`);
+                    this.tables[step.table] = this.rows(step.table).filter(row => !hit.includes(row));
                 } else if (step.do === 'entry') {
                     const sum = side => step.lines.reduce((s, l) => s + l[side], 0);
                     if (Math.abs(sum('debit') - sum('credit')) > 0.001) throw new Error('Journal entry is not balanced');
-                    if (this.rows('journal_entries').some(j => j.reference === step.header.reference && j.source === step.header.source)) throw new Error(`${step.header.reference} already has a journal entry`);
+                    const payment = d => String(d).startsWith('Bill Payment —'), as = step.as ?? 'entry';
+                    const there = this.rows('journal_entries').find(j => j.reference === step.header.reference && j.source === step.header.source && payment(j.description) === payment(step.header.description));
+                    if (there && !(step.replace && !there.is_posted)) throw new Error(`${step.header.reference} already has a journal entry`);
+                    if (there) {
+                        this.tables.journal_entry_lines = this.rows('journal_entry_lines').filter(l => l.journal_entry_id !== there.id);
+                        step.lines.forEach(l => this.add('journal_entry_lines', { ...l, journal_entry_id: there.id }));
+                        Object.assign(there, step.header);
+                        Object.assign(numbers, { [as]: there.entry_number, [`${as}_id`]: there.id });
+                        continue;
+                    }
                     const last = Math.max(0, ...this.rows('journal_entries').map(j => Number(/^JE-(\d+)$/.exec(j.entry_number)?.[1] ?? 0)));
                     const entry = this.add('journal_entries', { ...step.header, entry_number: `JE-${String(last + 1).padStart(4, '0')}` });
                     step.lines.forEach(l => this.add('journal_entry_lines', { ...l, journal_entry_id: entry.id }));
-                    numbers[step.as ?? 'entry'] = entry.entry_number;
+                    Object.assign(numbers, { [as]: entry.entry_number, [`${as}_id`]: entry.id });
                 } else if (step.do === 'not_overpaid') {
                     const inv = this.rows(step.table).find(i => i['Inv No'] === step.inv_no && i.Status !== 'Cancel');
                     if (!inv) throw new Error(`${step.inv_no} is not an invoice that can be paid`);
@@ -136,6 +151,7 @@ class Query {
     update(body) { this.op = 'update'; this.body = body; return this; }
     delete() { this.op = 'delete'; return this; }
     eq(c, v) { return this.test(c, x => same(x, v)); }
+    match(all) { Object.entries(all).forEach(([c, v]) => this.eq(c, v)); return this; }
     neq(c, v) { return this.test(c, x => x != null && !same(x, v)); }
     gt(c, v) { return this.test(c, x => x > v); }
     gte(c, v) { return this.test(c, x => x >= v); }

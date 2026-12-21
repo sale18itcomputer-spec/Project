@@ -9,6 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useNavigation } from '../../contexts/NavigationContext';
 import { useToast } from '../../contexts/ToastContext';
 import { applyPaymentToLists, recordPayment } from '../../services/recordPayment';
+import { recordCreditNote } from '../../services/creditNote';
 import { newTicket } from '../../services/saveAll';
 import { PAYMENT_METHOD_TO_ACCOUNT } from '../../services/accountingApi';
 import { useBankAccounts } from '../../hooks/useBankAccounts';
@@ -17,9 +18,8 @@ import { formatToSheetDate } from '../../utils/time';
 import { InvoiceAR } from '../../utils/collection';
 import { Z } from '../../lib/zIndex';
 
-const PAYMENT_METHOD_OPTIONS: NonNullable<Receipt['Payment Method']>[] = [
-    'Cash', 'Bank Transfer', 'ABA', 'KHQR', 'Cheque', 'Other',
-];
+const CREDIT_NOTE = 'Credit note / discount';
+const PAYMENT_METHOD_OPTIONS = ['Cash', 'Bank Transfer', 'ABA', 'KHQR', 'Cheque', 'Other', CREDIT_NOTE] as const;
 
 const getTodayDateString = () => {
     const d = new Date();
@@ -39,7 +39,7 @@ interface Props {
 }
 
 const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
-    const { setReceipts, deliveryOrders, companies, setInvoices, setServiceTickets } = useData();
+    const { setReceipts, vendors, deliveryOrders, companies, setInvoices, setServiceTickets } = useData();
     const { currentUser } = useAuth();
     const { handleNavigation } = useNavigation();
     const { addToast } = useToast();
@@ -51,7 +51,11 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
     const currency: 'USD' | 'KHR' = invoice.Currency === 'KHR' ? 'KHR' : 'USD';
 
     // ── Form state ────────────────────────────────────────────────────────────
-    const [paymentMethod, setPaymentMethod] = useState<NonNullable<Receipt['Payment Method']>>('Cash');
+    const [paymentMethod, setPaymentMethod] = useState<typeof PAYMENT_METHOD_OPTIONS[number]>('Cash');
+    // No money comes in: the customer owes less. The supplier may give us the same amount back.
+    const isCredit = paymentMethod === CREDIT_NOTE;
+    const [refundedBy, setRefundedBy] = useState<string | null>(null); // null = not answered yet, '' = nobody
+    const [supplierRef, setSupplierRef] = useState('');
     const [amountStr, setAmountStr] = useState<string>('');
     const [rvDate, setRvDate] = useState<string>(getTodayDateString());
     const [remark, setRemark] = useState<string>('');
@@ -79,7 +83,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
 
     const isPartial = amount > 0 && amount < ar.outstanding;
     const overpayment = amount > ar.outstanding;
-    const isValid = amount > 0 && !overpayment && !!depositAccount;
+    const isValid = amount > 0 && !overpayment && (isCredit ? refundedBy !== null && !!remark.trim() : !!depositAccount);
 
     // ── Animate in ────────────────────────────────────────────────────────────
     useEffect(() => {
@@ -169,7 +173,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
             'Email': invoice['Email'] || '',
             'Amount': amount,
             'Currency': currency,
-            'Payment Method': paymentMethod,
+            'Payment Method': isCredit ? 'Credit Memo' : paymentMethod as Receipt['Payment Method'],
             // Taxable is authoritative; "Tax Type" alone can carry a stale DB-default 'VAT'.
             'Tax Type': invoice['Taxable'] === 'Commercial Invoice' ? 'Commercial Invoice' : (invoice['Taxable'] ? invoice['Taxable'] === 'VAT' || invoice['Taxable'] === 'Yes' : invoice['Tax Type'] === 'VAT') ? 'VAT' : 'NON-VAT',
             'Status': 'Issued',
@@ -190,6 +194,19 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
 
         // Receipt, journal entry and invoice status are saved together or not at all.
         try {
+            if (isCredit) {
+                const result = await recordCreditNote({
+                    ticket: ticket.current, invoice, receipt: payload, date: rvDate, settles: !isPartial, reason: remark, createdBy: currentUser?.Name || 'system',
+                    supplier: refundedBy ? { name: refundedBy, reference: supplierRef } : undefined,
+                });
+                if (result.memo) setInvoices(prev => [result.memo!, ...(prev ?? [])]);
+                setReceipts(prev => [result.receipt, ...(prev ?? []).filter(r => r['RV No'] !== result.rvNo)]);
+                applyPaymentToLists(result, invoice['Inv No'], { setInvoices, setServiceTickets });
+                addToast(`Credit note ${result.memoNo} recorded · ${result.rvNo}${result.billNo ? ` · ${refundedBy} owes us, see ${result.billNo} in Bills` : ''}`, 'success');
+                if (result.completed) addToast(`Invoice ${invoice['Inv No']} marked Completed`, 'success');
+                handleClose();
+                return;
+            }
             const result = await recordPayment({
                 ticket: ticket.current,
                 receipt: payload,
@@ -299,6 +316,40 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
                             </select>
                         </div>
 
+                        {isCredit ? <>
+                            <div>
+                                <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1 block">
+                                    Refunded to us by <span className="text-rose-500">*</span>
+                                </label>
+                                <select
+                                    value={refundedBy ?? 'unanswered'}
+                                    onChange={e => setRefundedBy(e.target.value)}
+                                    disabled={isSubmitting}
+                                    className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 transition"
+                                >
+                                    <option value="unanswered" disabled>Choose…</option>
+                                    <option value="">Nobody, our own discount</option>
+                                    {(vendors ?? []).map(v => <option key={v.id} value={v.vendor_name}>{v.vendor_name}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1 block">
+                                    Supplier credit note no.
+                                </label>
+                                <input
+                                    type="text"
+                                    value={supplierRef}
+                                    onChange={e => setSupplierRef(e.target.value)}
+                                    disabled={isSubmitting || !refundedBy}
+                                    className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 transition disabled:opacity-50"
+                                />
+                            </div>
+                            <p className="col-span-2 -mt-1 text-[11px] text-muted-foreground">
+                                {refundedBy
+                                    ? `The customer owes less, and ${refundedBy} owes us the same amount. It shows as a credit in Accounting, Bills, until it is received or deducted.`
+                                    : 'The customer owes less. No money is recorded as received.'}
+                            </p>
+                        </> : (
                         <div className="col-span-2">
                             <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1 block">
                                 Deposit To (Account) <span className="text-rose-500">*</span>
@@ -320,10 +371,11 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
                                 Which cash/bank account the money landed in — the receipt&apos;s journal entry debits this account.
                             </p>
                         </div>
+                        )}
 
                         <div>
                             <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1 block">
-                                Amount Received ({sym}) <span className="text-rose-500">*</span>
+                                {isCredit ? 'Credit Amount' : 'Amount Received'} ({sym}) <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 type="number"
@@ -348,7 +400,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
 
                         <div>
                             <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1 block">
-                                Payment Date <span className="text-rose-500">*</span>
+                                {isCredit ? 'Credit Note Date' : 'Payment Date'} <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 type="date"
@@ -362,14 +414,14 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
 
                         <div className="col-span-2">
                             <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1 block">
-                                Remark <span className="text-muted-foreground/40 normal-case font-normal">(optional)</span>
+                                {isCredit ? <>Reason <span className="text-rose-500">*</span></> : <>Remark <span className="text-muted-foreground/40 normal-case font-normal">(optional)</span></>}
                             </label>
                             <input
                                 type="text"
                                 value={remark}
                                 onChange={e => setRemark(e.target.value)}
                                 disabled={isSubmitting}
-                                placeholder="e.g. Bank Ref #12345, Cheque #00789..."
+                                placeholder={isCredit ? 'e.g. Price protection from the supplier' : 'e.g. Bank Ref #12345, Cheque #00789...'}
                                 className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 transition"
                             />
                         </div>
@@ -411,7 +463,7 @@ const QuickPaymentModal: React.FC<Props> = ({ ar, onClose }) => {
                     >
                         {isSubmitting ? 'Recording...' : <>
                             <Wallet className="w-4 h-4" />
-                            Record {isPartial ? 'Partial Payment' : 'Payment'}
+                            Record {isCredit ? 'Credit Note' : isPartial ? 'Partial Payment' : 'Payment'}
                         </>}
                     </button>
                 </div>

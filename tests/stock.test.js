@@ -5,39 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, ROOT } = require('./support/app');
 
-const po = { id: 'po1', po_number: 'PO-1', vendor_name: 'Vendor', currency: 'USD', tax_type: 'NON-VAT' };
-const line = (over = {}) => ({ item_number: 'A1', model_name: 'Notebook', brand: 'ASUS', qty: 2, unit_price: 500, warranty_months: 24, serial_number: 'SN1\nSN2', ...over });
-const options = { pricelist: [{ Code: 'A1', Model: 'Notebook', Brand: 'ASUS', warranty_months: '' }], vendorPricelist: [], createdBy: 'Test' };
-const stock = db => db.rows('inventory').reduce((s, r) => s + r.qty, 0);
-const serials = db => db.rows('serial_numbers').map(s => s.serial_number).sort();
-
-test('completing a purchase order adds its stock and one record per serial', async () => {
-    const { db, load } = startApp();
-    await load('services/inventoryApi').convertPurchaseOrderToInventory(po, [line()], options);
-    assert.equal(stock(db), 2);
-    assert.deepEqual(serials(db), ['SN1', 'SN2']);
-    assert.equal(db.rows('serial_numbers')[0].warranty_period_months, 24);
-});
-
-test('saving a completed purchase order again never brings sold stock back', async () => {
-    const { db, load } = startApp();
-    const { convertPurchaseOrderToInventory, syncPurchaseOrderSerialsToInventory } = load('services/inventoryApi');
-    await convertPurchaseOrderToInventory(po, [line()], options);
-    Object.assign(db.rows('inventory')[0], { qty: 0, status: 'Out of Stock' });
-    db.rows('serial_numbers').forEach(s => { s.stock_status = 'Sold'; });
-    const edited = line({ unit_price: 510, serial_number: 'SN1\nSN2\nSN3' });
-    await convertPurchaseOrderToInventory(po, [edited], options);
-    await syncPurchaseOrderSerialsToInventory('po1', [edited]);
-    assert.equal(stock(db), 0);
-    assert.equal(db.rows('inventory')[0].unit_price, 510, 'the corrected cost still comes through');
-    assert.ok(db.rows('serial_numbers').every(s => s.stock_status === 'Sold'));
-});
-
-test('serials typed with commas are separate units', async () => {
-    const { db, load } = startApp();
-    await load('services/inventoryApi').convertPurchaseOrderToInventory(po, [line({ qty: 3, serial_number: 'SN1, SN2,SN3' })], options);
-    assert.deepEqual(serials(db), ['SN1', 'SN2', 'SN3']);
-
+test('serials typed with commas on an invoice are separate units', async () => {
+    const { load } = startApp();
     const { computeInvoiceEditDelta } = load('services/reconcileInvoiceEdit');
     const sold = (qty, serialNumber) => [{ itemCode: 'A1', qty, amount: qty, serialNumber }];
     const delta = computeInvoiceEditDelta(sold(1, 'SN1'), sold(2, 'SN1, SN2'), new Map());
@@ -50,43 +19,6 @@ test('the invoice and delivery forms split serials the same way', () => {
         const source = fs.readFileSync(path.join(ROOT, `components/features/sales/${file}.tsx`), 'utf8');
         assert.doesNotMatch(source, /serialNumber \|\| ''\)\s*\.split\(/, file);
     }
-});
-
-test('a line with a blank warranty still adds its stock and its serials', async () => {
-    for (const warranty_months of ['', null, undefined]) {
-        const { db, load } = startApp();
-        const api = load('services/inventoryApi');
-        await api.convertPurchaseOrderToInventory(po, [line({ warranty_months })], options);
-        assert.equal(stock(db), 2);
-        assert.deepEqual(serials(db), ['SN1', 'SN2']);
-        await api.syncPurchaseOrderSerialsToInventory('po1', [line({ warranty_months, serial_number: 'SN1\nSN2\nSN9' })]);
-        assert.deepEqual(serials(db), ['SN1', 'SN2', 'SN9'], 'a serial added later');
-    }
-});
-
-test('discount and promotion lines never become stock', async () => {
-    const { db, load } = startApp();
-    const { convertPurchaseOrderToInventory } = load('services/inventoryApi');
-    const discount = line({ item_number: 'DISC', qty: 1, unit_price: -200, serial_number: '', is_promotion: false });
-    await convertPurchaseOrderToInventory(po, [line(), discount], options);
-    await convertPurchaseOrderToInventory(po, [line(), discount], options);
-    assert.equal(db.rows('inventory').length, 1);
-});
-
-test('each serial stays with its own product', async () => {
-    const { db, load } = startApp();
-    const insert = db.insert.bind(db); // the database may return inserted rows in any order
-    db.insert = (table, rows, skip) => {
-        const result = insert(table, rows, skip);
-        if (table === 'inventory') result.data?.reverse();
-        return result;
-    };
-    await load('services/inventoryApi').convertPurchaseOrderToInventory(po, [
-        line({ qty: 1, serial_number: 'AAA' }),
-        line({ item_number: 'B1', model_name: 'Monitor', qty: 1, serial_number: 'BBB' }),
-    ], options);
-    const model = sn => db.rows('serial_numbers').find(s => s.serial_number === sn).model_name;
-    assert.deepEqual([model('AAA'), model('BBB')], ['Notebook', 'Monitor']);
 });
 
 test('an invoice cannot be issued for more than is in stock', async () => {
