@@ -122,7 +122,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
                         description: `Quote #${q['Quote No']} (${q['Company Name']}) ${cond.msg}.`,
                         timestamp: getSimulatedTimestamp(today, id),
                         severity: cond.severity,
-                        link: { view: 'quotations', filter: q['Quote No'] }
+                        link: { view: 'quotations', action: 'view', id: q['Quote No'] }
                     });
                 }
             });
@@ -154,7 +154,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
                         description: `SO #${so['SO No']} (${so['Company Name']}) ${cond.msg}.`,
                         timestamp: getSimulatedTimestamp(today, id),
                         severity: cond.severity,
-                        link: { view: 'sale-orders', filter: so['SO No'] }
+                        link: { view: 'sale-orders', action: 'view', id: so['SO No'] }
                     });
                 }
             });
@@ -232,7 +232,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
                     description: `Invoice #${inv['Inv No']} has been in Draft for > 3 days.`,
                     timestamp: getSimulatedTimestamp(thresholdDate, id),
                     severity: 'medium',
-                    link: { view: 'invoices', filter: inv['Inv No'] }
+                    link: { view: 'invoices', action: 'view', id: inv['Inv No'] }
                 });
             }
 
@@ -247,7 +247,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
                     description: `Invoice #${inv['Inv No']} has been Processing for > 7 days.`,
                     timestamp: getSimulatedTimestamp(thresholdDate, id),
                     severity: 'medium',
-                    link: { view: 'invoices', filter: inv['Inv No'] }
+                    link: { view: 'invoices', action: 'view', id: inv['Inv No'] }
                 });
             }
         });

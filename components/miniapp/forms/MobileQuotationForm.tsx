@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
 import { Quotation } from '@/types';
 import { useData } from '@/contexts/MiniAppDataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { createRecord, updateRecord } from '@/services/api';
+import { createRecord, generateQuoteNo, updateRecord } from '@/services/api';
 import { defaultQuoteValidity, formatToSheetDate, formatToInputDate } from '@/utils/time';
 import { paymentTermOptions } from '@/utils/standardLists';
 import {
@@ -13,6 +13,7 @@ import {
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
     MobileLineItemCard, MobileAddItemBtn, MobileTotals, MiniLineItem,
 } from './MobileFormBase';
+import { lineAmount, linesTotal, openLines, PhoneLine, renumber } from '@/lib/miniapp/lines';
 
 const STATUS_OPTIONS = ['Open', 'Close (Win)', 'Close (Lose)', 'Cancel'];
 const CURRENCY_OPTIONS = ['USD', 'KHR'];
@@ -30,27 +31,24 @@ interface Props {
 }
 
 export default function MobileQuotationForm({ onBack, existingQuotation, initialData }: Props) {
-    const { quotations, setQuotations, companies, contacts, pricelist, refetchModule } = useData();
+    const { quotations, setQuotations, companies, contacts, pricelist, fetchModule, refetchModule } = useData();
+    // What the pickers offer.
+    useEffect(() => { fetchModule('Company List', 'Contact_List', 'Raw'); }, [fetchModule]);
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
+    const newNo = useRef<string | null>(null); // kept for a second try, so no number is skipped
 
     // ── auto quote number ────────────────────────────────────────────────────
+    // Shown while filling in. The number itself comes from the shared counter when it is saved.
     const nextQuoteNo = useMemo(() => {
-        const year = new Date().getFullYear().toString();
-        const prefix = `QT${year}-`;
-        const list = (quotations ?? []).filter(q => q['Quote No']?.startsWith(prefix));
-        if (!list.length) return `${prefix}00002`;
-        const max = list.reduce((m, q) => {
-            const n = parseInt(q['Quote No'].slice(prefix.length), 10);
-            return isNaN(n) ? m : Math.max(m, n);
-        }, 1);
-        return `${prefix}${String(max + 1).padStart(5, '0')}`;
+        const max = (quotations ?? []).reduce((m, q) => Math.max(m, Number(/^Q-(\d+)$/.exec(q['Quote No'] || '')?.[1] ?? 0)), 0);
+        return `Q-${String(max + 1).padStart(7, '0')}`;
     }, [quotations]);
 
     // ── form state ───────────────────────────────────────────────────────────
     const [doc, setDoc] = useState<Partial<Quotation>>({});
-    const [items, setItems] = useState<MiniLineItem[]>([
+    const [items, setItems] = useState<PhoneLine[]>([
         { id: `i-${Date.now()}`, no: 1, itemCode: '', modelName: '', description: '', qty: 1, unitPrice: 0, amount: 0 },
     ]);
 
@@ -64,17 +62,8 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
                 'Quote Date': existingQuotation['Quote Date'] ? formatToInputDate(existingQuotation['Quote Date']) : today(),
                 'Validity Date': existingQuotation['Validity Date'] ? formatToInputDate(existingQuotation['Validity Date']) : defaultQuoteValidity(formatToInputDate(existingQuotation['Quote Date'])),
             });
-            try {
-                const parsed = typeof existingQuotation.ItemsJSON === 'string'
-                    ? JSON.parse(existingQuotation.ItemsJSON)
-                    : existingQuotation.ItemsJSON;
-                if (Array.isArray(parsed) && parsed.length) setItems(parsed.map((it: any, i: number) => ({
-                    id: it.id || `i-${Date.now()}-${i}`, no: it.no ?? i + 1,
-                    itemCode: it.itemCode || '', modelName: it.modelName || '',
-                    description: it.description || '', qty: it.qty ?? 1,
-                    unitPrice: it.unitPrice ?? 0, amount: it.amount ?? 0,
-                })));
-            } catch { }
+            const lines = openLines(existingQuotation.ItemsJSON);
+            if (lines.length) setItems(lines);
         } else {
             setDoc(p => p['Quote No'] ? p : {
                 'Quote No': nextQuoteNo,
@@ -96,7 +85,7 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
 
     // ── totals ───────────────────────────────────────────────────────────────
     const totals = useMemo(() => {
-        const sub = items.reduce((s, i) => s + (Number(i.qty) * Number(i.unitPrice)), 0);
+        const sub = linesTotal(items);
         const tax = doc['Tax Type'] === 'VAT' ? sub * 0.1 : 0;
         return { subTotal: sub, tax, grandTotal: sub + tax };
     }, [items, doc['Tax Type']]);
@@ -121,7 +110,7 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
         setItems(prev => prev.map(it => {
             if (it.id !== id) return it;
             const upd = { ...it, [field]: value };
-            upd.amount = (Number(upd.qty) || 0) * (Number(upd.unitPrice) || 0);
+            upd.amount = lineAmount(upd);
             return upd;
         }));
     };
@@ -133,19 +122,21 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
 
     const removeItem = (id: string) => {
         if (items.length === 1) return;
-        setItems(p => p.filter(i => i.id !== id).map((it, idx) => ({ ...it, no: idx + 1 })));
+        setItems(p => renumber(p.filter(i => i.id !== id)));
     };
 
     // ── save ─────────────────────────────────────────────────────────────────
     const handleSave = async () => {
-        if (!doc['Quote No'] || !doc['Company Name']) {
-            addToast('Please fill in Quote No. and Company Name', 'error');
+        if (!doc['Company Name']) {
+            addToast('Please fill in the Company Name', 'error');
             return;
         }
         setIsSaving(true);
         try {
+            const quoteNo = existingQuotation?.['Quote No'] || (newNo.current ??= await generateQuoteNo());
             const payload = {
                 ...doc,
+                'Quote No': quoteNo,
                 'Quote Date': doc['Quote Date'] ? formatToSheetDate(doc['Quote Date']) : null,
                 'Validity Date': doc['Validity Date'] ? formatToSheetDate(doc['Validity Date']) : null,
                 'Amount': totals.grandTotal,
@@ -154,13 +145,13 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
             };
             if (existingQuotation) {
                 await updateRecord('Quotations', existingQuotation['Quote No'], payload);
-                setQuotations(cur => cur ? cur.map(q => q['Quote No'] === doc['Quote No'] ? payload as Quotation : q) : [payload as Quotation]);
+                setQuotations(cur => cur ? cur.map(q => q['Quote No'] === quoteNo ? payload as Quotation : q) : [payload as Quotation]);
             } else {
                 await createRecord('Quotations', payload);
                 setQuotations(cur => cur ? [payload as Quotation, ...cur] : [payload as Quotation]);
             }
             refetchModule('Quotations');
-            addToast(`Quotation ${doc['Quote No']} saved!`, 'success');
+            addToast(`Quotation ${quoteNo} saved!`, 'success');
             onBack();
         } catch (err: any) {
             addToast(err.message || 'Failed to save', 'error');

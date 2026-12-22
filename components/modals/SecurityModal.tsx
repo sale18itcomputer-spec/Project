@@ -9,7 +9,7 @@ import { Label } from "../ui/label";
 import { useAuth } from "../../contexts/AuthContext";
 import { readRecords, createRecord, updateRecord, deleteRecord } from "../../services/api";
 import Spinner from "../common/Spinner";
-import { PIN_STORAGE_KEY, UNLOCK_STORAGE_KEY, PASSCODE_SET, hashPin } from "../../utils/security";
+import { PIN_STORAGE_KEY, UNLOCK_STORAGE_KEY, PASSCODE_SET, SECURITY_UPDATED_EVENT, AUTO_LOCK_OPTIONS, hashPin } from "../../utils/security";
 import { Z } from '../../lib/zIndex';
 
 interface UserPasscode {
@@ -17,15 +17,6 @@ interface UserPasscode {
     Passcode: string;
     AutoLockTimeout?: string;
 }
-
-const TIMEOUT_OPTIONS = [
-    { label: 'Off', value: 'off' },
-    { label: '1 minute', value: '1m' },
-    { label: '5 minutes', value: '5m' },
-    { label: '1 hour', value: '1h' },
-    { label: '5 hours', value: '5h' },
-    { label: '1 day', value: '1d' }
-];
 
 const SecurityModal: React.FC = () => {
     const { currentUser } = useAuth();
@@ -98,7 +89,7 @@ const SecurityModal: React.FC = () => {
             localStorage.setItem(PIN_STORAGE_KEY, hashed);
 
             setSuccess('Passcode saved successfully!');
-            window.dispatchEvent(new CustomEvent('security-settings-updated'));
+            window.dispatchEvent(new CustomEvent(SECURITY_UPDATED_EVENT));
             setPasscode('');
             setConfirmPasscode('');
             await fetchData();
@@ -114,12 +105,17 @@ const SecurityModal: React.FC = () => {
     };
 
     const handleUpdateTimeout = async (value: string) => {
-        if (!currentUser || !currentRecord) return;
+        if (!currentUser) return;
         try {
             setIsLoading(true);
-            await updateRecord('User_Passcodes', currentUser.UserID, { AutoLockTimeout: value });
+            if (currentRecord) {
+                await updateRecord('User_Passcodes', currentUser.UserID, { AutoLockTimeout: value });
+            } else {
+                // The code was set while the server could not be reached, so there is no record yet.
+                await createRecord('User_Passcodes', { UserID: currentUser.UserID, Passcode: PASSCODE_SET, AutoLockTimeout: value });
+            }
             await fetchData();
-            window.dispatchEvent(new CustomEvent('security-settings-updated'));
+            window.dispatchEvent(new CustomEvent(SECURITY_UPDATED_EVENT));
             setView('settings');
             setSuccess('Auto-lock timeout updated');
             setTimeout(() => setSuccess(''), 2000);
@@ -142,7 +138,7 @@ const SecurityModal: React.FC = () => {
             // Clear session unlock flag (uses the shared constant key)
             sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
             setSuccess('Passcode disabled');
-            window.dispatchEvent(new CustomEvent('security-settings-updated'));
+            window.dispatchEvent(new CustomEvent(SECURITY_UPDATED_EVENT));
             setTimeout(() => setSuccess(''), 2000);
         } catch (_err) {
             console.error("Failed to disable passcode:", _err);
@@ -154,7 +150,7 @@ const SecurityModal: React.FC = () => {
     if (!isOpen) return null;
     if (typeof window === 'undefined') return null;
 
-    const currentTimeoutLabel = TIMEOUT_OPTIONS.find(o => o.value === (currentRecord?.AutoLockTimeout || '1h'))?.label || '1 hour';
+    const currentTimeoutLabel = AUTO_LOCK_OPTIONS.find(o => o.value === (currentRecord?.AutoLockTimeout || '1h'))?.label || '1 hour';
 
     return createPortal(
         <div style={{ zIndex: Z.MODAL }} className="fixed inset-0 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
@@ -232,7 +228,7 @@ const SecurityModal: React.FC = () => {
                             <div className="p-4 bg-[#0e1621] text-sm text-[#7f91a4] font-medium uppercase tracking-wider">
                                 Choose timeout
                             </div>
-                            {TIMEOUT_OPTIONS.map((option) => (
+                            {AUTO_LOCK_OPTIONS.map((option) => (
                                 <button
                                     key={option.value}
                                     onClick={() => handleUpdateTimeout(option.value)}

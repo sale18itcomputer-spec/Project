@@ -6,7 +6,6 @@ import { useData } from "../../../contexts/DataContext";
 import { Pencil, Filter, Tag, Package, Download, Upload, Loader2 } from 'lucide-react';
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
 import { DataTableColumnToggle } from "../../common/DataTableColumnToggle";
-import { Badge } from "../../ui/badge";
 import { useToast } from "../../../contexts/ToastContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -24,6 +23,8 @@ import ErrorState from '../../common/ErrorState';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { formatCurrencySmartly } from '../../../utils/formatters';
+import { StatusBadge } from '../../ui/status-badge';
 
 const VENDOR_PRICELIST_COLUMNS_VISIBILITY_KEY = 'limperial-vendor-pricelist-columns-visibility';
 
@@ -212,7 +213,7 @@ const VendorPricelistDashboard: React.FC = () => {
             { accessorKey: 'brand', header: 'Brand', isSortable: true },
             {
                 accessorKey: 'model_name',
-                header: 'Model Name',
+                header: 'Model',
                 isSortable: true,
                 cell: (value: string) => <span className="font-semibold text-foreground">{value}</span>
             },
@@ -224,7 +225,7 @@ const VendorPricelistDashboard: React.FC = () => {
                     isSortable: true,
                     cell: (value: number, row: VendorPricelistItem) => (
                         <span className="text-right block w-full font-medium">
-                            {row.currency === 'KHR' ? `៛${value?.toLocaleString()}` : `$${value?.toLocaleString()}`}
+                            {formatCurrencySmartly(value, row.currency)}
                         </span>
                     )
                 } as ColumnDef<VendorPricelistItem>,
@@ -234,7 +235,7 @@ const VendorPricelistDashboard: React.FC = () => {
                     isSortable: true,
                     cell: (value: number, row: VendorPricelistItem) => (
                         <span className="text-right block w-full font-medium text-primary">
-                            {row.currency === 'KHR' ? `៛${value?.toLocaleString()}` : `$${value?.toLocaleString()}`}
+                            {formatCurrencySmartly(value, row.currency)}
                         </span>
                     )
                 } as ColumnDef<VendorPricelistItem>,
@@ -245,12 +246,7 @@ const VendorPricelistDashboard: React.FC = () => {
                 accessorKey: 'status',
                 header: 'Status',
                 isSortable: true,
-                cell: (value: string) => {
-                    let variant: 'outline' | 'secondary' | 'destructive' = 'outline';
-                    if (value === 'Out of Stock') variant = 'destructive';
-                    if (value === 'Available') variant = 'outline';
-                    return <Badge variant={variant}>{value}</Badge>;
-                },
+                cell: (value: string) => <StatusBadge status={value} />,
             },
         ];
 
@@ -367,6 +363,7 @@ const VendorPricelistDashboard: React.FC = () => {
                     columns={displayedColumns}
                     loading={loading}
                     onRowClick={handleViewItem}
+                    initialSort={{ key: 'model_name', direction: 'ascending' }}
                     mobilePrimaryColumns={['model_name', 'brand', 'dealer_price']}
 
                     cellWrapStyle={cellWrapStyle}

@@ -8,7 +8,7 @@ import { useB2B } from "../../../../contexts/B2BContext";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { updateRecord, uploadFile, peekInvNo, peekServiceInvNo } from "../../../../services/api";
 import { reconcileIssuedInvoiceEdit } from "../../../../services/reconcileInvoiceEdit";
-import { invoiceStatusChoices } from "../../../../utils/docRules";
+import { invoiceLine, invoiceStatusChoices } from "../../../../utils/docRules";
 import { usePeriodLock } from "../../../../hooks/usePeriodLock";
 import { isServiceInvoice, SERVICE_REMARK_PREFIX, SERVICE_REMARK_PLAIN } from "../../../../utils/serviceInvoice";
 import { checkInventoryTaxMatch, findStockShortfalls, stockShortfallMessage } from "../../../../services/inventoryApi";
@@ -84,12 +84,6 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
     const submitted = useRef(false);
     const [hasDraftState, setHasDraftState] = useState(!!draft);
     const { save: saveDraft, clear: clearDraft } = useFormDraft(draftKey);
-    const autoSavedFromSORef = useRef(false);
-    // Persistent (non-toast) banner for when the SO→Invoice auto-save doesn't
-    // complete — e.g. the stock-shortfall confirm() below gets cancelled/missed.
-    // A toast alone was easy to miss right as the window opens; this stays
-    // visible until the invoice is actually saved.
-    const [autoSaveIncomplete, setAutoSaveIncomplete] = useState<string | null>(null);
 
     const [items, setItems] = useState<LineItem[]>(() => draft?.items ?? [{ id: `item-${Date.now()}`, no: 1, itemCode: '', modelName: '', description: '', qty: 1, unitPrice: 0, amount: 0 }]);
 
@@ -176,7 +170,8 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 'Email': so.Email,
                 'Amount': so['Total Amount'],
                 'Taxable': so['Bill Invoice'] || 'NON-VAT',
-                'Status': 'Processing',
+                // Nothing is saved or issued until someone has reviewed it and presses Save.
+                'Status': 'Draft',
                 'Currency': so.Currency || 'USD',
                 'Payment Term': so['Payment Term'],
                 'Due Date': dueDate,
@@ -192,7 +187,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
             }
             if (soItems.length > 0) {
                 setItems(soItems.map((item: any) => ({
-                    ...item,
+                    ...invoiceLine(item),
                     id: item.id || `item-${Math.random()}`
                 })));
             }
@@ -455,7 +450,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
             }
             if (soItems.length > 0) {
                 setItems(soItems.map((item: any) => ({
-                    ...item,
+                    ...invoiceLine(item),
                     id: item.id || `item-${Math.random()}`
                 })));
             }
@@ -779,7 +774,6 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
             submitted.current = true;
             clearDraft();
             setHasDraftState(false);
-            setAutoSaveIncomplete(null);
             setSuccessInfo({ invNo: finalInvNo });
             return true;
         } catch (err: any) {
@@ -789,27 +783,6 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
             setIsSubmitting(false);
         }
     };
-
-    // Auto-save when navigated here via "Convert to Invoice" from a Sale Order.
-    // Fires once after nextInvNo resolves and the form is fully populated. If it
-    // doesn't actually complete (e.g. the stock-shortfall confirm() below gets
-    // cancelled or missed), a plain toast is easy to miss right as the window
-    // opens — so a false result also raises a persistent on-screen banner that
-    // stays until the invoice is genuinely saved.
-    useEffect(() => {
-        if (!initialData?.soData) return;
-        if (!invoice['Inv No'] || !invoice['Company Name']) return;
-        if (autoSavedFromSORef.current) return;
-        autoSavedFromSORef.current = true;
-        handleSave().then(ok => {
-            if (!ok) {
-                setAutoSaveIncomplete(
-                    'This invoice was NOT saved yet — review it below and click Save to finish converting the Sale Order.'
-                );
-            }
-        });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [invoice['Inv No'], invoice['Company Name']]);
 
     const handleDownloadPDF = () => {
         const taxable = invoice['Taxable'] || 'NON-VAT';
@@ -911,8 +884,8 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
     );
 
     const headerRight = (
-        <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 border-r border-border pr-3 mr-1">
+        <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 border-r border-border pr-2 sm:pr-3 sm:mr-1">
                 <button
                     onClick={() => setShowFormPanel(!showFormPanel)}
                     className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-all ${showFormPanel ? 'bg-muted text-foreground shadow-inner' : 'bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground border border-border shadow-sm'}`}
@@ -930,18 +903,18 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                     onChange={setColWidths}
                     onReset={resetColWidths}
                 />
-                <button onClick={() => handleDownloadPDF()} className="flex items-center gap-2 px-6 py-2 text-sm font-bold bg-card text-primary border border-primary/30 rounded-md hover:bg-primary/10 hover:border-primary/50 shadow-sm transition-all active:scale-95">
+                <button onClick={() => handleDownloadPDF()} aria-label="Download PDF" className="flex items-center gap-2 px-3 sm:px-6 py-2 text-sm font-bold bg-card text-primary border border-primary/30 rounded-md hover:bg-primary/10 hover:border-primary/50 shadow-sm transition-all active:scale-95">
                     <Download className="w-4 h-4" />
-                    Download PDF
+                    <span className="hidden sm:inline">Download PDF</span>
                 </button>
             </div>
 
             <button
                 onClick={handleSave}
                 disabled={isSubmitting}
-                className="bg-primary hover:brightness-110 text-primary-foreground font-bold py-2 px-6 rounded-md transition shadow-md text-sm disabled:opacity-50 min-w-[120px] flex items-center justify-center"
+                className="bg-primary hover:brightness-110 text-primary-foreground font-bold py-2 px-6 rounded-md transition shadow-md text-sm disabled:opacity-50 sm:min-w-[120px] flex items-center justify-center"
             >
-                {isSubmitting ? <Spinner size="sm" color="current" /> : 'Save Invoice'}
+                {isSubmitting ? <Spinner size="sm" color="current" /> : <>Save<span className="hidden sm:inline">&nbsp;Invoice</span></>}
             </button>
         </div>
     );
@@ -975,17 +948,6 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 ) : undefined}
             >
                 <div className="screen-only h-full flex relative overflow-hidden">
-                    {autoSaveIncomplete && (
-                        <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-3 px-4 py-2.5 bg-rose-500/15 border-b-2 border-rose-500 text-rose-700 dark:text-rose-300 text-sm font-semibold">
-                            <span>⚠ {autoSaveIncomplete}</span>
-                            <button
-                                type="button"
-                                onClick={() => setAutoSaveIncomplete(null)}
-                                className="text-rose-700/70 dark:text-rose-300/70 hover:text-rose-700 dark:hover:text-rose-300 flex-shrink-0"
-                                aria-label="Dismiss"
-                            >✕</button>
-                        </div>
-                    )}
                     {/* Center area: PDF Preview */}
                     <div className="flex-1 flex flex-col relative overflow-hidden">
                         <InvoicePreview

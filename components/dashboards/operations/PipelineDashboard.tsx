@@ -50,7 +50,7 @@ const StatusBadge: React.FC<{ status: PipelineProject['Status'] }> = ({ status }
   const config = statusConfig[status] || { label: status, color: 'bg-muted text-muted-foreground' };
 
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full ${config.color}`}>
+    <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-md ${config.color}`}>
       {config.label}
     </span>
   );
@@ -60,7 +60,7 @@ const StatusBadge: React.FC<{ status: PipelineProject['Status'] }> = ({ status }
 
 const DueDate: React.FC<{ dueDate?: Date | null }> = ({ dueDate }) => {
   if (!dueDate) {
-    return <span className="text-muted-foreground/30 italic">N/A</span>;
+    return <span className="text-muted-foreground/30 italic">—</span>;
   }
 
   const now = new Date();
@@ -251,7 +251,7 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
     },
     {
       accessorKey: 'Responsible By',
-      header: 'Sale Respond',
+      header: 'Sales Rep',
       isSortable: true,
       cell: (value: string) => <span className="font-medium text-foreground">{value}</span>
     },
@@ -272,7 +272,7 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
     },
     {
       accessorKey: 'Created Date',
-      header: 'Create Date',
+      header: 'Created Date',
       isSortable: true,
       cell: (value: string) => formatDisplayDate(value)
     },
@@ -289,10 +289,10 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
     },
     {
       accessorKey: 'Taxable',
-      header: 'Taxable',
+      header: 'Tax Type',
       isSortable: true,
       cell: (value: string | undefined) => {
-        if (!value) return <span className="text-muted-foreground">-</span>;
+        if (!value) return <span className="text-muted-foreground">—</span>;
         const display = value === 'Yes' ? 'VAT' : value === 'No' ? 'NON-VAT' : value;
         return <span className="font-medium text-foreground">{display}</span>;
       }
@@ -307,12 +307,12 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
     },
     {
       accessorKey: 'Total Amount',
-      header: 'Total Amount',
+      header: 'Amount',
       isSortable: true,
       cell: (value: string, row: ProcessedProject) => {
         const formattedValue = formatCurrencySmartly(value, row.Currency);
-        if (formattedValue === '-') {
-          return <span className="text-muted-foreground/30 text-right block w-full">-</span>;
+        if (formattedValue === '—') {
+          return <span className="text-muted-foreground/30 text-right block w-full">—</span>;
         }
         return (
           <span className="text-sm font-medium text-foreground text-right block w-full">
@@ -334,7 +334,7 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
       cell: (value: number | null) => (
         value != null
           ? <span className="font-medium text-foreground">{value}%</span>
-          : <span className="text-muted-foreground/30">-</span>
+          : <span className="text-muted-foreground/30">—</span>
       )
     },
     {
@@ -473,7 +473,7 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
               </div>
               <div>
                 <dt className="text-sm font-medium text-muted-foreground/60">Win Rate</dt>
-                <dd className="mt-1 text-sm text-foreground">{selectedProject['Win Rate'] != null ? `${selectedProject['Win Rate']}%` : 'N/A'}</dd>
+                <dd className="mt-1 text-sm text-foreground">{selectedProject['Win Rate'] != null ? `${selectedProject['Win Rate']}%` : '—'}</dd>
               </div>
               <div className="sm:col-span-2">
                 <dt className="text-sm font-medium text-muted-foreground/60">Requirements</dt>
@@ -535,6 +535,7 @@ const PipelineDashboard: React.FC<PipelineDashboardProps> = ({ initialFilter }) 
             columns={displayedColumns}
             loading={loading}
             onRowClick={handleViewProject}
+            initialSort={{ key: 'Created Date', direction: 'descending' }}
             mobilePrimaryColumns={['Pipeline No', 'Company Name', 'Total Amount', 'Status']}
             cellWrapStyle={cellWrapStyle}
             emptyState={{

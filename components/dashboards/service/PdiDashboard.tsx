@@ -24,29 +24,12 @@ import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
 
 const COLUMNS_VISIBILITY_KEY = 'limperial-pdi-columns-visibility';
 
-const STATUS_STYLES: Record<string, string> = {
-  'Pending':   'bg-amber-500/10 text-amber-500',
-  'In Progress':'bg-blue-500/10 text-blue-500',
-  'Completed': 'bg-emerald-500/10 text-emerald-500',
-  'Failed':    'bg-rose-500/10 text-rose-500',
-};
 
-const CONDITION_STYLES: Record<string, string> = {
-  'New':     'bg-emerald-500/10 text-emerald-500',
-  'Good':    'bg-sky-500/10 text-sky-500',
-  'Fair':    'bg-amber-500/10 text-amber-500',
-  'Poor':    'bg-orange-500/10 text-orange-500',
-  'Damaged': 'bg-rose-500/10 text-rose-500',
-};
 
-const StatusBadge: React.FC<{ value: string; styleMap: Record<string, string> }> = ({ value, styleMap }) => (
-  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${styleMap[value] ?? 'bg-muted text-muted-foreground'}`}>
-    {value}
-  </span>
-);
 
 const PdiDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilter }) => {
   const { pdiRecords, setPdiRecords, loading, error } = useData();
@@ -121,20 +104,20 @@ const PdiDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilter }) =
     },
     { accessorKey: 'pdi_date', header: 'Date', isSortable: true, cell: (v: string) => formatDisplayDate(v) },
     { accessorKey: 'so_no', header: 'SO No', isSortable: true },
-    { accessorKey: 'company_name', header: 'Company', isSortable: true },
-    { accessorKey: 'contact_name', header: 'Contact', isSortable: true },
+    { accessorKey: 'company_name', header: 'Company Name', isSortable: true },
+    { accessorKey: 'contact_name', header: 'Contact Name', isSortable: true },
     { accessorKey: 'assigned_engineer', header: 'Engineer', isSortable: true },
     {
       accessorKey: 'overall_condition',
       header: 'Condition',
       isSortable: true,
-      cell: (v: string) => <StatusBadge value={v} styleMap={CONDITION_STYLES} />,
+      cell: (v: string) => <StatusBadge status={v} />,
     },
     {
       accessorKey: 'status',
       header: 'Status',
       isSortable: true,
-      cell: (v: string) => <StatusBadge value={v} styleMap={STATUS_STYLES} />,
+      cell: (v: string) => <StatusBadge status={v} />,
     },
   ], []);
 

@@ -16,7 +16,6 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import ConfirmationModal from '../../modals/ConfirmationModal';
 import ResizableModal from '../../modals/ResizableModal';
 import InventoryWindowContent from '../../windows/content/InventoryWindowContent';
-import { Badge } from '../../ui/badge';
 import { DropdownMenuItem } from '../../ui/dropdown-menu';
 import RowActionMenuItems from '../../common/RowActionMenuItems';
 import DashboardHeader from '../../common/DashboardHeader';
@@ -29,25 +28,11 @@ import {
   Warehouse, Trash2,
   Pencil, PackageCheck, PackageX, AlertTriangle, Hash,
 } from 'lucide-react';
+import { StatusBadge } from '../../ui/status-badge';
 
 const INVENTORY_COLUMNS_KEY = 'limperial-inventory-columns-visibility';
 
 // ── Status badge ──────────────────────────────────────────────────────────────
-const StatusBadge: React.FC<{ status?: string }> = ({ status }) => {
-  if (!status) return null;
-  const s = status.toLowerCase();
-  let cls = 'font-semibold border ';
-  if (s === 'in stock') {
-    cls += 'text-emerald-700 dark:text-emerald-400 border-emerald-500/40 bg-emerald-500/10';
-  } else if (s === 'reserved') {
-    cls += 'text-amber-700 dark:text-amber-400 border-amber-500/40 bg-amber-500/10';
-  } else if (s === 'out of stock') {
-    cls += 'text-rose-700 dark:text-rose-400 border-rose-500/40 bg-rose-500/10';
-  } else {
-    cls += 'text-muted-foreground border-border bg-muted';
-  }
-  return <Badge variant="outline" className={cls}>{status}</Badge>;
-};
 
 // ── View Serials modal ────────────────────────────────────────────────────────
 const SN_STATUS_STYLES: Record<string, string> = {

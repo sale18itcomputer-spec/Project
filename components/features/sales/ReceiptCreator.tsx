@@ -473,7 +473,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
     );
 
     const headerRight = (
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
             <button
                 onClick={() => setShowFormPanel(p => !p)}
                 className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-all border ${showFormPanel ? 'bg-muted text-foreground border-border' : 'bg-card text-muted-foreground border-border hover:bg-accent'}`}
@@ -489,9 +489,10 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
             />
             <button
                 onClick={handleDownloadPDF}
-                className="flex items-center gap-2 px-5 py-2 text-sm font-bold bg-card text-primary border border-primary/30 rounded-md hover:bg-primary/10 shadow-sm transition-all"
+                aria-label="Download PDF"
+                className="flex items-center gap-2 px-3 sm:px-5 py-2 text-sm font-bold bg-card text-primary border border-primary/30 rounded-md hover:bg-primary/10 shadow-sm transition-all"
             >
-                <Download className="w-4 h-4" /> Download PDF
+                <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download PDF</span>
             </button>
             {/* Issued receipt: Edit content (gated) / Save-Cancel while editing */}
             {canCorrect && (['account', 'cancel'] as const).map(mode => (
@@ -600,7 +601,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                     />
 
                     {/* Form Sidebar */}
-                    <div className={`bg-card border-l border-border transition-all duration-300 flex flex-col flex-shrink-0 ${showFormPanel ? 'w-[480px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
+                    <div className={`bg-card border-l border-border transition-all duration-300 flex flex-col flex-shrink-0 ${showFormPanel ? 'w-full sm:w-[480px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
                         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
                             <div className="flex items-center gap-2">
                                 <h3 className="text-sm font-bold text-foreground">Receipt Information</h3>
@@ -671,7 +672,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                                         onChange={handleCompanySelect} placeholder="Select Company" required
                                     />
                                     <FormInput label="Contact Name" name="Contact Name" value={doc['Contact Name']} onChange={handleInputChange} />
-                                    <FormInput label="Phone Number" name="Phone Number" value={doc['Phone Number']} onChange={handleInputChange} />
+                                    <FormInput type="tel" label="Phone Number" name="Phone Number" value={doc['Phone Number']} onChange={handleInputChange} />
                                     <FormInput label="Email" name="Email" value={doc['Email']} onChange={handleInputChange} />
                                     <FormInput label="TIN No." name="Tin No" value={doc['Tin No']} onChange={handleInputChange} />
                                     <FormTextarea label="Company Address" name="Company Address" value={doc['Company Address']} onChange={handleInputChange} rows={3} />

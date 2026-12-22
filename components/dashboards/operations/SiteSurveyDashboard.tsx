@@ -70,7 +70,7 @@ const isoDay = (value: string) => {
 
 const showDay = (value: string) => {
   const d = parseDate(value);
-  return d ? formatDay(d) : 'N/A';
+  return d ? formatDay(d) : '—';
 };
 
 const SiteSurveyDashboard: React.FC<SiteSurveyDashboardProps> = ({ initialFilter }) => {

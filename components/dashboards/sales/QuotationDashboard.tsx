@@ -5,6 +5,7 @@ import { Quotation } from "../../../types";
 import { useB2BData } from "../../../hooks/useB2BData";
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
 import { parseDate, formatDay, formatDisplayDate } from "../../../utils/time";
+import { openQuotationTab } from '@/lib/quotationTab';
 import { useNavigation } from "../../../contexts/NavigationContext";
 import { formatCurrencySmartly } from "../../../utils/formatters";
 import { ShoppingCart, Table, Columns, Info, Pencil, Plus, FileText, Trash2, Copy, Loader2, Send } from 'lucide-react';
@@ -81,29 +82,8 @@ const QuotationDashboard: React.FC<QuotationDashboardProps> = ({ initialPayload 
     if (navigation.action === 'view') setViewMode('detail');
   }, [navigation.action]);
 
-  const openQuotationWindow = (quoteNo: string | null, initialData?: Partial<Quotation>) => {
-    // Create/edit a quotation opens in its own browser tab (the standalone route),
-    // not an in-app window.
-    const base = quoteNo
-      ? `/standalone/quotation/${encodeURIComponent(quoteNo)}`
-      : '/standalone/quotation/new';
-    let url = base;
-    // Prefill/duplicate data is handed to the new tab via localStorage (shared
-    // across same-origin tabs, unlike sessionStorage), under a one-time key the
-    // tab reads and clears. handleDuplicateQuotation set the items in
-    // sessionStorage just before calling us — fold those in too.
-    if (!quoteNo && initialData) {
-      let dupItems: unknown;
-      try { const s = sessionStorage.getItem('duplicate_quotation_items'); if (s) dupItems = JSON.parse(s); } catch { /* ignore */ }
-      const key = `quote-draft-${Date.now()}`;
-      try {
-        localStorage.setItem(key, JSON.stringify({ initialData, items: dupItems }));
-        sessionStorage.removeItem('duplicate_quotation_items');
-        url = `${base}?draft=${encodeURIComponent(key)}`;
-      } catch { /* fall back to a plain new tab without prefill */ }
-    }
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
+  // A quotation opens in its own browser tab (the standalone route), not an in-app window.
+  const openQuotationWindow = openQuotationTab;
 
   // Auto-open window when navigated from another page with create/edit action
   const lastNavKeyRef = useRef('');
@@ -246,13 +226,14 @@ const QuotationDashboard: React.FC<QuotationDashboardProps> = ({ initialPayload 
       targetId = filteredData[0]['Quote No'];
     }
     if (!targetId) return null;
-    return filteredData.find(q => q['Quote No'] === targetId) || null;
-  }, [selectedQuotationId, filteredData, viewMode]);
+    // From the whole list: a link must open its quotation whatever the status filter says.
+    return quotations?.find(q => q['Quote No'] === targetId) || null;
+  }, [selectedQuotationId, filteredData, quotations, viewMode]);
 
   const allColumns = useMemo<ColumnDef<Quotation>[]>(() => [
     {
       accessorKey: 'Quote No',
-      header: 'Quote No.',
+      header: 'Quote No',
       isSortable: true,
       cell: (value: string) => (
         <div className="font-semibold text-muted-foreground/80">
@@ -266,7 +247,7 @@ const QuotationDashboard: React.FC<QuotationDashboardProps> = ({ initialPayload 
       isSortable: true,
       cell: (value: string) => {
         const date = parseDate(value);
-        return date ? formatDay(date) : <span className="text-muted-foreground italic">N/A</span>;
+        return date ? formatDay(date) : <span className="text-muted-foreground italic">—</span>;
       }
     },
     {
@@ -309,8 +290,8 @@ const QuotationDashboard: React.FC<QuotationDashboardProps> = ({ initialPayload 
       isSortable: true,
       cell: (value: string, row: Quotation) => {
         const formattedValue = formatCurrencySmartly(value, row.Currency);
-        if (formattedValue === '-') {
-          return <span className="text-muted-foreground text-right block w-full">-</span>;
+        if (formattedValue === '—') {
+          return <span className="text-muted-foreground text-right block w-full">—</span>;
         }
         return (
           <span className="text-sm font-medium text-foreground text-right block w-full">
@@ -321,10 +302,10 @@ const QuotationDashboard: React.FC<QuotationDashboardProps> = ({ initialPayload 
     },
     {
       accessorKey: 'Tax Type',
-      header: 'Taxable',
+      header: 'Tax Type',
       isSortable: true,
       cell: (value: string | undefined) => {
-        if (!value) return <span className="text-muted-foreground">-</span>;
+        if (!value) return <span className="text-muted-foreground">—</span>;
         return <span className="font-medium text-foreground">{value}</span>;
       }
     },

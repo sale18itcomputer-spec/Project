@@ -26,11 +26,12 @@ import StatusFilterBar from "../../common/StatusFilterBar";
 import { Button } from "../../ui/button";
 import IconButton from "../../ui/icon-button";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
+import { StatusBadge } from '../../ui/status-badge';
 
 const PriceCell: React.FC<{ value: string; currency?: PricelistItem['Currency'] }> = ({ value, currency }) => {
     const num = parseSheetValue(value);
     if (num === 0 && String(value || '').trim() === '') {
-        return <span className="text-muted-foreground/50 text-right block w-full">-</span>;
+        return <span className="text-muted-foreground/50 text-right block w-full">—</span>;
     }
 
     const formatted = currency === 'KHR'
@@ -44,29 +45,6 @@ const PriceCell: React.FC<{ value: string; currency?: PricelistItem['Currency'] 
     );
 };
 
-const StatusBadge: React.FC<{ status?: string; className?: string }> = ({ status, className }) => {
-    if (!status) return null;
-    const lowerStatus = status.toLowerCase();
-
-    let variant: 'destructive' | 'secondary' | 'outline' = 'secondary';
-    let customClass = '';
-
-    if (lowerStatus.includes('out of stock')) {
-        // Soft rose pill, matching the Available/Pre-Order treatment — the base
-        // `destructive` variant is a solid-fill circle with no whitespace-nowrap,
-        // which squashes a 3-word label like "Out of Stock" into 3 wrapped lines.
-        variant = 'outline';
-        customClass = 'font-semibold text-rose-700 dark:text-rose-400 border-rose-500/80 bg-rose-500/10';
-    } else if (lowerStatus.includes('available')) {
-        variant = 'outline';
-        customClass = 'font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-500/80 bg-emerald-500/10';
-    } else if (lowerStatus.includes('pre-order')) {
-        variant = 'outline';
-        customClass = 'font-semibold text-amber-700 dark:text-amber-400 border-amber-500/80 bg-amber-500/10';
-    }
-
-    return <Badge variant={variant} className={`whitespace-nowrap ${customClass} ${className}`}>{status}</Badge>;
-};
 
 
 const PricelistCard: React.FC<{

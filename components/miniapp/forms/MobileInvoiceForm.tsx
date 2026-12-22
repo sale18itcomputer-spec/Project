@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Invoice, SaleOrder } from '@/types';
-import { invoiceStatusChoices } from '@/utils/docRules';
+import { invoiceLine, invoiceStatusChoices } from '@/utils/docRules';
 import { useData } from '@/contexts/MiniAppDataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -122,7 +122,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
             if (so?.ItemsJSON) {
                 try {
                     const parsed = typeof so.ItemsJSON === 'string' ? JSON.parse(so.ItemsJSON) : so.ItemsJSON;
-                    if (Array.isArray(parsed) && parsed.length) setItems(parsed.map((it: any, i: number) => ({
+                    if (Array.isArray(parsed) && parsed.length) setItems(parsed.map(invoiceLine).map((it: any, i: number) => ({
                         id: it.id || `i-${Date.now()}-${i}`, no: it.no ?? i + 1,
                         itemCode: it.itemCode || '', modelName: it.modelName || '',
                         description: it.description || '', qty: it.qty ?? 1,
@@ -184,7 +184,7 @@ export default function MobileInvoiceForm({ onBack, existingInvoice, initialData
         });
         try {
             const parsed = typeof so.ItemsJSON === 'string' ? JSON.parse(so.ItemsJSON) : so.ItemsJSON;
-            if (Array.isArray(parsed) && parsed.length) setItems(parsed.map((it: any, i: number) => ({
+            if (Array.isArray(parsed) && parsed.length) setItems(parsed.map(invoiceLine).map((it: any, i: number) => ({
                 id: it.id || `i-${Date.now()}-${i}`, no: it.no ?? i + 1,
                 itemCode: it.itemCode || '', modelName: it.modelName || '',
                 description: it.description || '', qty: it.qty ?? 1,

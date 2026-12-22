@@ -20,6 +20,8 @@ import ErrorState from '../../common/ErrorState';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
+import { formatPhone } from '../../../utils/phone';
 
 
 interface CompanyDashboardProps {
@@ -53,11 +55,11 @@ const _CompanyMobileCard: React.FC<{ company: ProcessedCompany; onView: () => vo
       </div>
       <div className="mobile-card-row">
         <span className="mobile-card-label">Phone</span>
-        <span className="mobile-card-value">{company['Phone Number'] || 'N/A'}</span>
+        <span className="mobile-card-value">{formatPhone(company['Phone Number']) || '—'}</span>
       </div>
       <div className="mobile-card-row">
         <span className="mobile-card-label">Created By</span>
-        <span className="mobile-card-value">{company['Created By'] || 'N/A'}</span>
+        <span className="mobile-card-value">{company['Created By'] || '—'}</span>
       </div>
     </div>
   </div>
@@ -170,7 +172,7 @@ const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ initialFilter }) =>
     },
     {
       accessorKey: 'Created Date',
-      header: 'Create Date',
+      header: 'Created Date',
       isSortable: true,
       cell: (value: string) => formatDisplayDate(value),
     },
@@ -203,14 +205,7 @@ const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ initialFilter }) =>
       accessorKey: 'status',
       header: 'Status',
       isSortable: true,
-      cell: (value: 'Active' | 'Inactive') => {
-        const statusColor = value === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-muted text-muted-foreground';
-        return (
-          <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full ${statusColor}`}>
-            {value}
-          </span>
-        );
-      },
+      cell: (value: string) => <StatusBadge status={value} />,
     },
   ], []);
 

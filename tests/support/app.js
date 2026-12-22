@@ -31,14 +31,17 @@ function transpile(fileName, source) {
     return outputText;
 }
 
+/** The text of a file, with the old bug put back when there is one. */
+function sourceOf(file) {
+    const source = fs.readFileSync(path.resolve(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
+    if (!bug || path.resolve(ROOT, bug.file) !== path.resolve(ROOT, file)) return source;
+    if (!source.includes(bug.now)) throw new Error(`Old bug "${bug.name}": its code in ${bug.file} has changed, update tests/support/oldBugs.js`);
+    return source.replaceAll(bug.now, () => bug.before);
+}
+
 function compile(file) {
     if (!compiled.has(file)) {
-        let source = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-        if (bug && path.resolve(ROOT, bug.file) === file) {
-            if (!source.includes(bug.now)) throw new Error(`Old bug "${bug.name}": its code in ${bug.file} has changed, update tests/support/oldBugs.js`);
-            source = source.replaceAll(bug.now, () => bug.before);
-        }
-        compiled.set(file, transpile(file, source));
+        compiled.set(file, transpile(file, sourceOf(file)));
     }
     return compiled.get(file);
 }
@@ -78,4 +81,4 @@ function balance(db, account) {
 const unbalanced = db => db.rows('journal_entries').filter(e => Math.abs(
     db.rows('journal_entry_lines').filter(l => l.journal_entry_id === e.id).reduce((s, l) => s + l.debit - l.credit, 0)) > 0.005);
 
-module.exports = { startApp, balance, unbalanced, ROOT };
+module.exports = { startApp, sourceOf, balance, unbalanced, ROOT };

@@ -189,7 +189,7 @@ const ContactLogWindowContent: React.FC<ContactLogWindowContentProps> = ({
                         actionButton={!!formData['Company Name'] && <button type="button" onClick={() => setIsNewContactModalOpen(true)} className="text-sm font-semibold text-brand-600 hover:underline">+ New</button>}
                     />
                     <FormInput name="Position" label="Position" value={formData.Position} onChange={handleChange} />
-                    <FormInput name="Phone Number" label="Phone Number" value={formData['Phone Number']} onChange={handleChange} />
+                    <FormInput type="tel" name="Phone Number" label="Phone Number" value={formData['Phone Number']} onChange={handleChange} />
                     <FormInput name="Email" label="Email" value={formData.Email} onChange={handleChange} />
                     <FormInput name="Responsible By" label="Responsible By" value={formData['Responsible By']} onChange={handleChange} required />
                 </FormSection>

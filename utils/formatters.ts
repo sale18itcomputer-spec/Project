@@ -117,7 +117,7 @@ export const formatMixedCurrency = (usd: number, khr: number): string => {
   if (usdStr && khrStr) return `${usdStr} | ${khrStr}`;
   if (usdStr) return usdStr;
   if (khrStr) return khrStr;
-  return '$0';
+  return '—';
 };
 
 export const determineCurrency = (num: number, currency?: 'USD' | 'KHR' | ''): 'USD' | 'KHR' => {
@@ -140,7 +140,7 @@ export const determineCurrency = (num: number, currency?: 'USD' | 'KHR' | ''): '
 export const formatCurrencySmartly = (value: any, currency?: 'USD' | 'KHR' | ''): string => {
   const num = parseSheetValue(value);
   if (num === 0 && String(value || '').trim() === '') {
-    return '-';
+    return '—';
   }
 
   const determinedCurrency = determineCurrency(num, currency);

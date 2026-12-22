@@ -258,7 +258,8 @@ export interface Notification {
   description: string;
   timestamp: Date;
   severity: 'low' | 'medium' | 'high';
-  link: { view: string; filter: string };
+  /** Where a click leads: see NavigationContext. */
+  link: { view: string; action?: string; id?: string; filter?: string };
   read?: boolean;
 }
 
@@ -552,6 +553,7 @@ export interface PurchaseOrder {
   sub_total?: number;
   vat_amount?: number;
   grand_total?: number;
+  tax_type?: string;
   currency?: 'USD' | 'KHR';
   status?: 'Draft' | 'Approved' | 'Sent' | 'Completed' | 'Cancelled';
   prepared_by?: string;

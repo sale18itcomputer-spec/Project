@@ -144,9 +144,16 @@ export default function MiniAppDataProvider({ children }: { children: React.Reac
         }
     }, [stateSetters, applyData]);
 
-    const refetchModule = useCallback((...sheets: string[]) => {
-        sheets.forEach(s => fetchedRef.current.delete(s));
-    }, []);
+    /** Reads these lists again now, so a list shows what was just saved. */
+    const refetchModule = useCallback(async (...sheets: string[]) => {
+        sheets.forEach(s => fetchedRef.current.add(s));
+        try {
+            applyData(sheets, await batchReadRecords<Record<string, any[]>>(sheets));
+        } catch (err: any) {
+            console.error('[MiniAppData] refetchModule error:', err);
+            sheets.forEach(s => fetchedRef.current.delete(s));
+        }
+    }, [applyData]);
 
     const refetchData = useCallback(() => {
         fetchedRef.current.clear();

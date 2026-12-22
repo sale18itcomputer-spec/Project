@@ -3,13 +3,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Vendor } from '../../../types';
 import { insertRecord, updateRecord, deleteRecord } from '../../../services/b2bDb';
-import { FormSection, FormInput, FormTextarea, FormDisplay } from '../../common/FormControls';
+import { FormSection, FormInput, FormTextarea, FormDisplay, FormSelect } from '../../common/FormControls';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useData } from '../../../contexts/DataContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useWindowManager } from '../../../contexts/WindowManagerContext';
 import { Check, Pencil, Trash2 } from 'lucide-react';
 import ConfirmationModal from '../../modals/ConfirmationModal';
+import { paymentTermOptions, toPaymentTerm } from '../../../utils/standardLists';
+import { formatPhone } from '../../../utils/phone';
 
 interface VendorWindowContentProps {
     windowId: string;
@@ -133,13 +135,13 @@ const VendorWindowContent: React.FC<VendorWindowContentProps> = ({ windowId, ven
 
                 <FormSection title="Contact Person">
                     {isReadOnly ? <FormDisplay label="Contact Name" value={formData.contact_person} /> : <FormInput name="contact_person" label="Contact Name" value={formData.contact_person} onChange={handleChange} />}
-                    {isReadOnly ? <FormDisplay label="Phone" value={formData.phone} /> : <FormInput name="phone" label="Phone" value={formData.phone} onChange={handleChange} />}
+                    {isReadOnly ? <FormDisplay label="Phone" value={formatPhone(formData.phone)} /> : <FormInput name="phone" label="Phone" type="tel" value={formData.phone} onChange={handleChange} />}
                     {isReadOnly ? <FormDisplay label="Email" value={formData.email} /> : <FormInput name="email" label="Email" value={formData.email} onChange={handleChange} type="email" />}
                 </FormSection>
 
                 <FormSection title="Company Details">
                     {isReadOnly ? <FormDisplay label="Tax ID" value={formData.tax_id} /> : <FormInput name="tax_id" label="Tax ID / TIN" value={formData.tax_id} onChange={handleChange} />}
-                    {isReadOnly ? <FormDisplay label="Payment Terms" value={formData.payment_terms} /> : <FormInput name="payment_terms" label="Payment Terms" value={formData.payment_terms} onChange={handleChange} placeholder="e.g. Net 30" />}
+                    {isReadOnly ? <FormDisplay label="Payment Term" value={toPaymentTerm(formData.payment_terms)} /> : <FormSelect name="payment_terms" label="Payment Term" value={toPaymentTerm(formData.payment_terms)} onChange={handleChange} options={paymentTermOptions(toPaymentTerm(formData.payment_terms))} />}
                     {isReadOnly ? <FormDisplay label="Address" value={formData.address} multiline /> : <FormTextarea name="address" label="Address" value={formData.address} onChange={handleChange} />}
                     {isReadOnly ? <FormDisplay label="Website" value={formData.website} /> : <FormInput name="website" label="Website" value={formData.website} onChange={handleChange} type="url" />}
                 </FormSection>

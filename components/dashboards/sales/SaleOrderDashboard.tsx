@@ -126,6 +126,8 @@ const SaleOrderDashboard: React.FC<SaleOrderDashboardProps> = ({ initialPayload 
                     'Bill Invoice': q['Tax Type'] === 'NON-VAT' ? 'NON-VAT' : q['Tax Type'] === 'Commercial Invoice' ? 'Commercial Invoice' : 'VAT',
                     'ItemsJSON': q.ItemsJSON,
                 };
+            } else if (payload?.initialData) {
+                initData = payload.initialData; // "+ Create New" on a pipeline
             } else if (payload?.isPipeline) {
                 initData = {
                     'Quote No': payload['Quote No'] || '',
@@ -206,6 +208,7 @@ const SaleOrderDashboard: React.FC<SaleOrderDashboardProps> = ({ initialPayload 
     const handleConvertToInvoice = (so: SaleOrder) => {
         handleNavigation({
             view: 'invoices',
+            action: 'create',
             payload: {
                 action: 'create',
                 soData: so
@@ -240,8 +243,9 @@ const SaleOrderDashboard: React.FC<SaleOrderDashboardProps> = ({ initialPayload 
             targetId = filteredData[0]['SO No'];
         }
         if (!targetId) return null;
-        return filteredData.find(so => so['SO No'] === targetId) || null;
-    }, [selectedSaleOrderId, filteredData, viewMode]);
+        // From the whole list: a link must open its order whatever the status filter says.
+        return saleOrders?.find(so => so['SO No'] === targetId) || null;
+    }, [selectedSaleOrderId, filteredData, saleOrders, viewMode]);
 
     const allColumns = useMemo<ColumnDef<SaleOrder>[]>(() => [
         {
@@ -260,7 +264,7 @@ const SaleOrderDashboard: React.FC<SaleOrderDashboardProps> = ({ initialPayload 
             isSortable: true,
             cell: (value: string) => {
                 const formatted = formatDisplayDate(value);
-                return formatted === '-' ? <span className="text-muted-foreground italic">N/A</span> : formatted;
+                return formatted === '—' ? <span className="text-muted-foreground italic">—</span> : formatted;
             },
         },
         {
@@ -279,8 +283,8 @@ const SaleOrderDashboard: React.FC<SaleOrderDashboardProps> = ({ initialPayload 
             isSortable: true,
             cell: (value: string, row: SaleOrder) => {
                 const formattedValue = formatCurrencySmartly(value, row.Currency);
-                if (formattedValue === '-') {
-                    return <span className="text-muted-foreground text-right block w-full">-</span>;
+                if (formattedValue === '—') {
+                    return <span className="text-muted-foreground text-right block w-full">—</span>;
                 }
                 return (
                     <span className="text-sm font-medium text-foreground text-right block w-full">
@@ -291,10 +295,10 @@ const SaleOrderDashboard: React.FC<SaleOrderDashboardProps> = ({ initialPayload 
         },
         {
             accessorKey: 'Bill Invoice',
-            header: 'Taxable',
+            header: 'Tax Type',
             isSortable: true,
             cell: (value: string | undefined) => {
-                if (!value) return <span className="text-muted-foreground">-</span>;
+                if (!value) return <span className="text-muted-foreground">—</span>;
                 const display = value === 'Yes' ? 'VAT' : value === 'No' ? 'NON-VAT' : value;
                 return <span className="font-medium text-foreground">{display}</span>;
             }
@@ -316,7 +320,7 @@ const SaleOrderDashboard: React.FC<SaleOrderDashboardProps> = ({ initialPayload 
                     >
                         <option className="text-foreground bg-card" value="Pending">Pending</option>
                         <option className="text-foreground bg-card" value="Completed">Completed</option>
-                        <option className="text-foreground bg-card" value="Cancel">Cancel</option>
+                        <option className="text-foreground bg-card" value="Cancel">Cancelled</option>
                     </select>
                 </div>
             )

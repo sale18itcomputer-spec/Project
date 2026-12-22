@@ -12,7 +12,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { Z } from '@/lib/zIndex';
 import BrandedLoader from '@/components/common/DashboardSkeleton';
-import { UNLOCK_STORAGE_KEY, AUTOLOCK_STORAGE_KEY } from '@/utils/security';
+import { UNLOCK_STORAGE_KEY, SECURITY_UPDATED_EVENT, autoLockMs } from '@/utils/security';
+import { supabase } from '@/lib/supabase';
 import { buildAllowedPaths, getDefaultRoute } from '@/utils/permissions';
 
 /**
@@ -112,6 +113,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         return () => window.removeEventListener('focus', checkLock);
     }, [isAuthLoading, isAuthenticated, pathname, router, isDevBypass]);
 
+    // The time the user chose under Security. One hour until it is known, or if it cannot be read.
+    const [lockAfterMs, setLockAfterMs] = useState(() => autoLockMs());
+    const userId = currentUser?.UserID;
+    useEffect(() => {
+        if (!userId) return;
+        let current = true;
+        const load = async () => {
+            const { data, error } = await supabase
+                .from('user_passcodes').select('AutoLockTimeout').eq('UserID', userId).maybeSingle();
+            if (current && !error) setLockAfterMs(autoLockMs(data?.AutoLockTimeout));
+        };
+        load();
+        window.addEventListener(SECURITY_UPDATED_EVENT, load);
+        return () => { current = false; window.removeEventListener(SECURITY_UPDATED_EVENT, load); };
+    }, [userId]);
+
     // Auto-lock monitor (moved from PasscodeLock)
     useEffect(() => {
         if (isAuthLoading || !isAuthenticated || pathname.startsWith('/unlock')) return;
@@ -120,24 +137,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         if (isDevBypass) return;
 
         let lastActivity = Date.now();
-        const autoLockMs = parseInt(localStorage.getItem(AUTOLOCK_STORAGE_KEY) || '3600000', 10);
 
-        const handleActivity = () => { lastActivity = Date.now(); };
+        const lockIfIdle = () => {
+            if (Date.now() - lastActivity <= lockAfterMs) return false;
+            sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
+            router.replace('/unlock');
+            return true;
+        };
+        // Checked first: moving the mouse after a long break (or waking the computer) must not extend the time.
+        const handleActivity = () => { if (!lockIfIdle()) lastActivity = Date.now(); };
         const events = ['mousedown', 'keydown', 'touchstart', 'mousemove'];
         events.forEach(e => window.addEventListener(e, handleActivity));
 
-        const interval = setInterval(() => {
-            if (Date.now() - lastActivity > autoLockMs) {
-                sessionStorage.removeItem(UNLOCK_STORAGE_KEY);
-                router.replace('/unlock');
-            }
-        }, 30000); // Check every 30s
+        const interval = setInterval(lockIfIdle, 15000);
 
         return () => {
             events.forEach(e => window.removeEventListener(e, handleActivity));
             clearInterval(interval);
         };
-    }, [isAuthLoading, isAuthenticated, pathname, router, isDevBypass]);
+    }, [isAuthLoading, isAuthenticated, pathname, router, isDevBypass, lockAfterMs]);
 
     // Permission-based route guard — replaces the old Finance-only hardcoded guard.
     // Runs whenever the user, auth state, or pathname changes.

@@ -14,6 +14,7 @@ import { parseSheetValue } from "../../utils/formatters";
 import { useResizableColumns } from "../../hooks/useResizableColumns";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { Z } from "../../lib/zIndex";
+import { exportCell } from "../../utils/exportCell";
 
 /** Canonical cell-overflow modes. Drives `CellWrapToggle`. */
 export type CellWrapStyle = 'overflow' | 'wrap' | 'clip' | 'nowrap';
@@ -26,6 +27,21 @@ export interface ColumnDef<T> {
   editable?: boolean;
   editType?: 'text' | 'number' | 'date' | 'select';
   editOptions?: string[];
+}
+
+/** Headers of columns that hold numbers. Their heading and values are aligned to the right on every page. */
+const NUMBER_HEADERS = new Set(['Amount', 'Total Amount', 'Qty', 'Unit Price', 'Dealer Price', 'User Price', 'Unit Cost', 'Invoiced', 'Deposit', 'Paid', 'Outstanding', 'Days Past Due', 'Warranty (mo)', 'Win Rate (%)']);
+const isNumberColumn = (header: string) => NUMBER_HEADERS.has(header);
+
+const isBlank = (v: unknown) => v === null || v === undefined || v === false || (typeof v === 'string' && ['', '-', '–', '—', 'N/A'].includes(v.trim()));
+
+/** A cell's content. Whatever has no value looks the same in every table. */
+function renderCell<T extends object>(col: ColumnDef<T>, row: T): React.ReactNode {
+  const value = row[col.accessorKey];
+  // A cell that only takes the value has nothing to show without one; others may read the rest of the row.
+  const content = !col.cell ? value : isBlank(value) && col.cell.length <= 1 ? null : col.cell(value, row);
+  if (isBlank(content)) return <span className="text-muted-foreground/50">—</span>;
+  return col.cell ? content as React.ReactNode : String(content);
 }
 
 export interface BatchResult {
@@ -515,9 +531,7 @@ function DataTable<T extends object>({
                     <EditableCell {...editableCellProps(firstPrimary)} displayClassName="font-semibold text-sm text-foreground truncate" />
                   ) : (
                     <div className="font-semibold text-sm text-foreground truncate">
-                      {firstPrimary.cell
-                        ? firstPrimary.cell(item[firstPrimary.accessorKey], item)
-                        : String(item[firstPrimary.accessorKey] ?? '')}
+                      {renderCell(firstPrimary, item)}
                     </div>
                   )
                 )}
@@ -529,9 +543,7 @@ function DataTable<T extends object>({
                         <EditableCell key={`${String(col.accessorKey)}-${colIdx}`} {...editableCellProps(col)} displayClassName="text-xs text-muted-foreground" />
                       ) : (
                         <span key={`${String(col.accessorKey)}-${colIdx}`} className="text-xs text-muted-foreground">
-                          {col.cell
-                            ? col.cell(item[col.accessorKey], item)
-                            : String(item[col.accessorKey] ?? '')}
+                          {renderCell(col, item)}
                         </span>
                       )
                     ))}
@@ -819,7 +831,7 @@ function DataTable<T extends object>({
     const exportData = sortedData.map(row => {
       const formattedRow: Record<string, any> = {};
       exportColumns.forEach(col => {
-        formattedRow[col.header] = row[col.accessorKey];
+        formattedRow[col.header] = exportCell(col.header, row[col.accessorKey]);
       });
       return formattedRow;
     });
@@ -834,7 +846,7 @@ function DataTable<T extends object>({
     }
 
     // Add data rows
-    exportData.forEach(row => worksheet.addRow(row));
+    exportData.forEach(row => worksheet.addRow(row).eachCell(cell => { if (cell.value instanceof Date) cell.numFmt = 'dd mmm yyyy'; }));
 
     // Generate buffer and trigger download
     const buffer = await workbook.xlsx.writeBuffer();
@@ -952,12 +964,12 @@ function DataTable<T extends object>({
                     // Frozen first column must out-stack its scrolling siblings.
                     style={{ zIndex: i === 0 && stickyFirstColumn && !enableRowSelection ? Z.STICKY + 5 : Z.STICKY }}
                   >
-                    <div className="truncate">
+                    <div className={`truncate ${isNumberColumn(col.header) ? 'text-right' : ''}`}>
                       {col.isSortable ? (
                         <button
                           onClick={() => handleSort(col.accessorKey)}
                           aria-label={`Sort by ${col.header}`}
-                          className={`group flex items-center transition-opacity ${sortConfig.key === col.accessorKey ? 'font-semibold' : 'opacity-90 hover:opacity-100'}`}
+                          className={`group flex items-center transition-opacity ${isNumberColumn(col.header) ? 'ml-auto' : ''} ${sortConfig.key === col.accessorKey ? 'font-semibold' : 'opacity-90 hover:opacity-100'}`}
                         >
                           {col.header}
                           <ArrowUpDown
@@ -1070,8 +1082,8 @@ function DataTable<T extends object>({
                                   onCancel={handleCancelEdit}
                                 />
                               ) : (
-                                <div className={`font-medium ${wrapClass}`}>
-                                  {col.cell ? col.cell(item[col.accessorKey], item) : String(item[col.accessorKey] ?? '')}
+                                <div className={`font-medium ${wrapClass} ${isNumberColumn(col.header) ? 'text-right tabular-nums' : ''}`}>
+                                  {renderCell(col, item)}
                                 </div>
                               )}
                             </td>

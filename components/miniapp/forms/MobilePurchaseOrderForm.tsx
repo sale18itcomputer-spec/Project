@@ -17,6 +17,10 @@ import {
 } from './MobileFormBase';
 import NumericInput from '../../common/NumericInput';
 import { paymentTermOptions } from '@/utils/standardLists';
+import { hasLineItemContent } from '@/utils/formatters';
+import { COMPANY_SHIP_TO, purchaseOrderProblem, purchaseOrderWarnings, shipToOf, vendorTerm } from '@/lib/purchaseOrderRules';
+import FormWarnings from '../../common/FormWarnings';
+import { formatPhone } from '@/utils/phone';
 // Accent follows the active theme (and the user's accent picker) instead
 // of the per-form hardcoded hex this file used to declare.
 const ACCENT = 'hsl(var(--primary))';
@@ -37,10 +41,14 @@ interface Props {
 }
 
 export default function MobilePurchaseOrderForm({ onBack, existingPO, initialData }: Props) {
-    const { vendors, pricelist, vendorPricelist } = useData();
+    const { vendors, pricelist, vendorPricelist, purchaseOrders, fetchModule, refetchModule } = useData();
+    // What the pickers offer.
+    useEffect(() => { fetchModule('Vendors', 'Raw', 'Vendor Pricelist'); }, [fetchModule]);
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
+    // Saving before the lines are in would remove them from the order.
+    const [itemsReady, setItemsReady] = useState(!existingPO?.id);
 
     const [doc, setDoc] = useState<Partial<PurchaseOrder>>({});
     const [items, setItems] = useState<PurchaseOrderItem[]>([
@@ -55,15 +63,18 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
                 ...existingPO,
                 order_date: existingPO.order_date ? formatToInputDate(existingPO.order_date) : today(),
                 delivery_date: existingPO.delivery_date ? formatToInputDate(existingPO.delivery_date) : '',
+                ship_to_address: shipToOf(existingPO.ship_to_address),
             });
             const loadItems = async () => {
                 if (existingPO.id) {
-                    const { data } = await supabase
+                    const { data, error } = await supabase
                         .from('purchase_order_items')
                         .select('*')
                         .eq('po_id', existingPO.id)
                         .order('line_number');
                     if (data?.length) setItems(data);
+                    if (error) addToast('The lines of this order could not be loaded. Go back and open it again.', 'error');
+                    else setItemsReady(true);
                 }
             };
             loadItems();
@@ -88,7 +99,7 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
                 delivery_date: '',
                 status: 'Draft',
                 currency: 'USD',
-                tax_type: 'VAT',
+                tax_type: 'NON-VAT',
                 ordered_by_name: currentUser?.Name || '',
                 ordered_by_phone: currentUser?.['Phone 1'] || '',
                 prepared_by: currentUser?.Name || '',
@@ -97,7 +108,7 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
                     : '',
                 approved_by: '',
                 approved_by_position: '',
-                ship_to_address: 'Limperial Co., Ltd.\nNo. 123, St. 456, Phnom Penh, Cambodia',
+                ship_to_address: COMPANY_SHIP_TO,
                 ...initialData,
             });
             generatePONo();
@@ -109,6 +120,8 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
         return { sub: t.sub_total, vat: t.vat_amount, grand: t.grand_total };
     }, [items, doc.tax_type]);
 
+    const warnings = useMemo(() => purchaseOrderWarnings(doc, items, pricelist), [doc, items, pricelist]);
+
     const handleVendorSelect = (vendorId: string) => {
         const v = vendors?.find(x => x.id === vendorId);
         if (!v) return;
@@ -118,9 +131,9 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
             vendor_name: v.vendor_name,
             vendor_address: v.address || '',
             vendor_contact: v.contact_person || '',
-            vendor_phone: v.phone || '',
+            vendor_phone: formatPhone(v.phone),
             vendor_email: v.email || '',
-            payment_term: v.payment_terms || p.payment_term,
+            payment_term: vendorTerm(v, purchaseOrders) || p.payment_term,
         }));
     };
 
@@ -141,6 +154,19 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
             addToast('Please select or enter a vendor name', 'error');
             return;
         }
+        if (!itemsReady) {
+            addToast('The lines of this order are still loading.', 'error');
+            return;
+        }
+        if (!hasLineItemContent(items)) {
+            addToast('Add at least one line item before saving the PO.', 'error');
+            return;
+        }
+        const problem = purchaseOrderProblem(doc, existingPO?.status);
+        if (problem) {
+            addToast(problem, 'error');
+            return;
+        }
         setIsSaving(true);
         try {
             // Completing it on the phone also adds the goods to stock and books the supplier's bill.
@@ -149,6 +175,7 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
                 bill: doc.status === 'Completed' && existingPO?.status !== 'Completed' ? { date: doc.order_date || today(), dueDate: calcDueDate(doc.order_date, doc.payment_term) } : null,
             });
             ticket.current = newTicket();
+            refetchModule('Purchase Orders');
             addToast([`${saved.poNumber} saved`, saved.stockLines && `${saved.stockLines} item(s) in stock`, saved.billNo && `${saved.billNo} booked`].filter(Boolean).join(', '), 'success');
             onBack();
         } catch (err: any) {
@@ -310,6 +337,8 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
                         <span className="text-[15px] font-black" style={{ color: ACCENT }}>{fmt(totals.grand)}</span>
                     </div>
                 </div>
+
+                {warnings.length > 0 && <div className="mx-3"><FormWarnings messages={warnings} /></div>}
 
                 <MobileFormSection title="Shipping">
                     <MobileField label="Ship To" last={false}>

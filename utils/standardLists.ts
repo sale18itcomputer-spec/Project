@@ -16,6 +16,13 @@ export const PAYMENT_TERMS: readonly string[] = [
 export const paymentTermOptions = (current?: string | null): string[] =>
     !current || PAYMENT_TERMS.includes(current) ? [...PAYMENT_TERMS] : [current, ...PAYMENT_TERMS];
 
+/** A vendor's term can be a bare number of days ("14"). Written the way the documents write it. */
+export const toPaymentTerm = (raw?: string | null): string => {
+    const text = String(raw ?? '').trim();
+    const days = /^(?:net |credit )?(\d+) ?(?:days?)?$/i.exec(text)?.[1];
+    return days ? (Number(days) ? `Credit ${Number(days)}days` : 'COD') : text;
+};
+
 export const CATEGORIES: readonly string[] = [
     'Laptops & Notebooks',
     'Desktops & All-In-Ones',

@@ -24,30 +24,12 @@ import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
 
 const COLUMNS_VISIBILITY_KEY = 'limperial-service-ticket-columns-visibility';
 
-const STATUS_STYLES: Record<string, string> = {
-  'Open':          'bg-sky-500/10 text-sky-500',
-  'In Progress':   'bg-blue-500/10 text-blue-500',
-  'Pending Parts': 'bg-amber-500/10 text-amber-500',
-  'Resolved':      'bg-emerald-500/10 text-emerald-500',
-  'Closed':        'bg-muted-foreground/10 text-muted-foreground',
-  'Cancelled':     'bg-rose-500/10 text-rose-500',
-};
 
-const PRIORITY_STYLES: Record<string, string> = {
-  'Low':      'bg-muted-foreground/10 text-muted-foreground',
-  'Normal':   'bg-sky-500/10 text-sky-500',
-  'High':     'bg-amber-500/10 text-amber-500',
-  'Critical': 'bg-rose-500/10 text-rose-500',
-};
 
-const StatusBadge: React.FC<{ value: string; styleMap: Record<string, string> }> = ({ value, styleMap }) => (
-  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${styleMap[value] ?? 'bg-muted text-muted-foreground'}`}>
-    {value}
-  </span>
-);
 
 const ServiceTicketDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilter }) => {
   const { serviceTickets, setServiceTickets, loading, error } = useData();
@@ -127,7 +109,7 @@ const ServiceTicketDashboard: React.FC<{ initialFilter?: string }> = ({ initialF
     },
     { accessorKey: 'ticket_date', header: 'Date', isSortable: true, cell: (v: string) => formatDisplayDate(v) },
     { accessorKey: 'ticket_type', header: 'Type', isSortable: true },
-    { accessorKey: 'company_name', header: 'Company', isSortable: true },
+    { accessorKey: 'company_name', header: 'Company Name', isSortable: true },
     { accessorKey: 'serial_number', header: 'Serial No', isSortable: true },
     { accessorKey: 'brand', header: 'Brand', isSortable: true },
     { accessorKey: 'model_name', header: 'Model', isSortable: true },
@@ -136,13 +118,13 @@ const ServiceTicketDashboard: React.FC<{ initialFilter?: string }> = ({ initialF
       accessorKey: 'priority',
       header: 'Priority',
       isSortable: true,
-      cell: (v: string) => <StatusBadge value={v} styleMap={PRIORITY_STYLES} />,
+      cell: (v: string) => <StatusBadge status={v} />,
     },
     {
       accessorKey: 'status',
       header: 'Status',
       isSortable: true,
-      cell: (v: string) => <StatusBadge value={v} styleMap={STATUS_STYLES} />,
+      cell: (v: string) => <StatusBadge status={v} />,
     },
     { accessorKey: 'warranty_status', header: 'Warranty', isSortable: true },
   ], []);

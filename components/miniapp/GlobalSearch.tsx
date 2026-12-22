@@ -4,14 +4,15 @@
  * GlobalSearch.tsx
  *
  * Cross-module search bar for the miniapp home screen.
- * Calls /api/miniapp/search and groups results by module.
- * Navigates to the relevant module page on tap.
+ * Searches the loaded documents (lib/miniapp/search.ts) and groups results by module.
+ * Opens the tapped document.
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import { Search, X, FileText, ShoppingCart, Receipt, Truck, ClipboardList, Package, Loader2 } from 'lucide-react';
-import { haptic, type SearchResult } from '@/lib/miniapp/telegramShare';
+import { haptic } from '@/lib/miniapp/telegramShare';
+import { searchDocuments, type DocumentHit } from '@/lib/miniapp/search';
+import { useNavigation } from '@/contexts/NavigationContext';
 import { useData } from '@/contexts/MiniAppDataContext';
 
 const MODULE_ICONS: Record<string, React.ElementType> = {
@@ -33,9 +34,9 @@ const MODULE_COLORS: Record<string, string> = {
 };
 
 export default function GlobalSearch() {
-    const router = useRouter();
+    const { handleNavigation } = useNavigation();
     const [query, setQuery] = useState('');
-    const [results, setResults] = useState<SearchResult[]>([]);
+    const [results, setResults] = useState<DocumentHit[]>([]);
     const [loading, setLoading] = useState(false);
     const [open, setOpen] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -45,52 +46,7 @@ export default function GlobalSearch() {
 
     const runSearch = useCallback((q: string) => {
         if (q.trim().length < 2) { setResults([]); setLoading(false); return; }
-        setLoading(true);
-        const lowerQ = q.toLowerCase();
-        const res: SearchResult[] = [];
-
-        // Search Quotations
-        if (data.quotations) {
-            for (const item of data.quotations) {
-                if (String(item['Quote No'])?.toLowerCase().includes(lowerQ) || item['Company Name']?.toLowerCase().includes(lowerQ)) {
-                    res.push({ module: 'Quotations', label: String(item['Quote No']), sublabel: String(item['Company Name']), meta: String(item['Amount']), href: `/miniapp/sales/quotations/${item['Quote No']}` });
-                }
-            }
-        }
-        // Search Sale Orders
-        if (data.saleOrders) {
-            for (const item of data.saleOrders) {
-                if (String(item['SO No'])?.toLowerCase().includes(lowerQ) || item['Company Name']?.toLowerCase().includes(lowerQ)) {
-                    res.push({ module: 'Sale Orders', label: String(item['SO No']), sublabel: String(item['Company Name']), meta: String(item['Total Amount'] ?? item['Amount'] ?? ''), href: `/miniapp/sales/sale-orders/${item['SO No']}` });
-                }
-            }
-        }
-        // Search Invoices
-        if (data.invoices) {
-            for (const item of data.invoices) {
-                if (item['Invoice No']?.toLowerCase().includes(lowerQ) || item['Company Name']?.toLowerCase().includes(lowerQ)) {
-                    res.push({ module: 'Invoices', label: String(item['Invoice No']), sublabel: String(item['Company Name']), meta: String(item['Grand Total']), href: `/miniapp/sales/invoices/${item['Invoice No']}` });
-                }
-            }
-        }
-        // Delivery Orders
-        if (data.deliveryOrders) {
-            for (const item of data.deliveryOrders) {
-                if (item['DO No']?.toLowerCase().includes(lowerQ) || item['Company Name']?.toLowerCase().includes(lowerQ)) {
-                    res.push({ module: 'Delivery Orders', label: String(item['DO No']), sublabel: String(item['Company Name']), href: `/miniapp/sales/delivery-orders/${item['DO No']}` });
-                }
-            }
-        }
-        // Receipts
-        if (data.receipts) {
-            for (const item of data.receipts) {
-                if (item['Receipt No']?.toLowerCase().includes(lowerQ) || item['Company Name']?.toLowerCase().includes(lowerQ)) {
-                    res.push({ module: 'Receipts', label: String(item['Receipt No']), sublabel: String(item['Company Name']), meta: String(item['Amount']), href: `/miniapp/sales/receipts/${item['Receipt No']}` });
-                }
-            }
-        }
-
-        setResults(res.slice(0, 50));
+        setResults(searchDocuments(data, q));
         setLoading(false);
     }, [data.quotations, data.saleOrders, data.invoices, data.deliveryOrders, data.receipts]);
 
@@ -108,14 +64,14 @@ export default function GlobalSearch() {
         inputRef.current?.blur();
     };
 
-    const handleSelect = (result: SearchResult) => {
+    const handleSelect = (result: DocumentHit) => {
         haptic('light');
         clear();
-        router.push(result.href);
+        handleNavigation(result.open);
     };
 
     // Group results by module
-    const grouped = results.reduce<Record<string, SearchResult[]>>((acc, r) => {
+    const grouped = results.reduce<Record<string, DocumentHit[]>>((acc, r) => {
         (acc[r.module] ??= []).push(r);
         return acc;
     }, {});

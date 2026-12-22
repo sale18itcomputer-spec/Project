@@ -26,6 +26,7 @@ import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { isDepositReceipt } from '../../../utils/collection';
+import { formatPhone } from '../../../utils/phone';
 
 const RV_COLUMNS_KEY = 'limperial-rv-columns-visibility';
 type ViewMode = 'table' | 'detail';
@@ -80,11 +81,11 @@ const ReceiptDashboard: React.FC<Props> = ({ initialPayload }) => {
 
     const allColumns = useMemo<ColumnDef<Receipt>[]>(() => [
         {
-            accessorKey: 'RV No', header: 'RV No', isSortable: true,
+            accessorKey: 'RV No', header: 'Receipt No', isSortable: true,
             cell: (v: string) => <div className="font-semibold text-muted-foreground/80">{v}</div>,
         },
         {
-            accessorKey: 'RV Date', header: 'RV Date', isSortable: true,
+            accessorKey: 'RV Date', header: 'Receipt Date', isSortable: true,
             cell: (v: string) => formatDisplayDate(v),
         },
         {
@@ -111,11 +112,11 @@ const ReceiptDashboard: React.FC<Props> = ({ initialPayload }) => {
         },
         {
             accessorKey: 'Payment Method', header: 'Payment Method', isSortable: true,
-            cell: (v: string) => v || <span className="text-muted-foreground/30">–</span>,
+            cell: (v: string) => v || <span className="text-muted-foreground/30">—</span>,
         },
         {
             accessorKey: 'Tax Type', header: 'Tax Type', isSortable: true,
-            cell: (v: string) => v ? <span className="font-medium text-foreground">{v}</span> : <span className="text-muted-foreground/30">–</span>,
+            cell: (v: string) => v ? <span className="font-medium text-foreground">{v}</span> : <span className="text-muted-foreground/30">—</span>,
         },
         { accessorKey: 'Created By', header: 'Created By', isSortable: true },
         {
@@ -220,7 +221,7 @@ const ReceiptDashboard: React.FC<Props> = ({ initialPayload }) => {
                     <DataTable
                         tableId="rv-table" data={filteredData} columns={displayedColumns}
                         loading={loading} onRowClick={handleView}
-                        initialSort={{ key: 'created_at', direction: 'descending' }}
+                        initialSort={{ key: 'RV Date', direction: 'descending' }}
                         mobilePrimaryColumns={['RV No', 'Company Name', 'Amount', 'Status']}
                         cellWrapStyle={cellWrapStyle}
                         emptyState={{
@@ -280,10 +281,10 @@ const ReceiptDashboard: React.FC<Props> = ({ initialPayload }) => {
                                                         {[
                                                             ['RV No', selectedRV['RV No']],
                                                             ['RV Date', formatDisplayDate(selectedRV['RV Date'])],
-                                                            ['Invoice Ref', selectedRV['Inv No'] || '–'],
-                                                            ['DO Ref', selectedRV['DO No'] || '–'],
-                                                            ['SO Ref', selectedRV['SO No'] || '–'],
-                                                            ['Tax Type', selectedRV['Tax Type'] || '–'],
+                                                            ['Invoice Ref', selectedRV['Inv No'] || '—'],
+                                                            ['DO Ref', selectedRV['DO No'] || '—'],
+                                                            ['SO Ref', selectedRV['SO No'] || '—'],
+                                                            ['Tax Type', selectedRV['Tax Type'] || '—'],
                                                         ].map(([label, val]) => (
                                                             <div key={label}>
                                                                 <p className="text-xs text-muted-foreground">{label}</p>
@@ -301,8 +302,8 @@ const ReceiptDashboard: React.FC<Props> = ({ initialPayload }) => {
                                                                 {formatCurrencySmartly(String(selectedRV['Amount'] ?? ''), selectedRV['Currency'])}
                                                             </p>
                                                         </div>
-                                                        <p className="text-sm"><span className="text-muted-foreground">Method: </span><span className="font-medium">{selectedRV['Payment Method'] || '–'}</span></p>
-                                                        <p className="text-sm"><span className="text-muted-foreground">Term: </span><span className="font-medium">{selectedRV['Payment Term'] || '–'}</span></p>
+                                                        <p className="text-sm"><span className="text-muted-foreground">Method: </span><span className="font-medium">{selectedRV['Payment Method'] || '—'}</span></p>
+                                                        <p className="text-sm"><span className="text-muted-foreground">Term: </span><span className="font-medium">{selectedRV['Payment Term'] || '—'}</span></p>
                                                     </div>
                                                 </div>
                                             </div>
@@ -317,7 +318,7 @@ const ReceiptDashboard: React.FC<Props> = ({ initialPayload }) => {
                                                     <label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">Contact</label>
                                                     <div className="mt-1 space-y-1">
                                                         <p className="text-sm font-semibold text-foreground/80">{selectedRV['Contact Name']}</p>
-                                                        <p className="text-sm text-muted-foreground">{selectedRV['Phone Number']}</p>
+                                                        <p className="text-sm text-muted-foreground">{formatPhone(selectedRV['Phone Number'])}</p>
                                                         <p className="text-sm text-muted-foreground">{selectedRV['Email']}</p>
                                                     </div>
                                                 </div>

@@ -173,7 +173,7 @@ const CollectionDashboard: React.FC = () => {
         },
         {
             accessorKey: 'company',
-            header: 'Company',
+            header: 'Company Name',
             isSortable: true,
             cell: (_: any, row: InvoiceAR) => (
                 <div className="text-sm">
@@ -413,7 +413,7 @@ const CollectionDashboard: React.FC = () => {
                         data={filteredRows}
                         columns={columns}
                         loading={false}
-                        initialSort={{ key: 'created_at', direction: 'descending' }}
+                        initialSort={{ key: 'invDate', direction: 'descending' }}
                         mobilePrimaryColumns={['invNo', 'outstanding', 'collectionStatus']}
                         cellWrapStyle="nowrap"
                         emptyState={{

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import { openQuotationTab } from '@/lib/quotationTab';
 import { PipelineProject, UnifiedActivity, Company, Contact } from '@/types';
 import { insertRecord, updateRecord, deleteRecord } from '@/services/b2bDb';
 import { FormSection, FormInput, FormSelect, FormTextarea, FormDisplay } from '@/components/common/FormControls';
@@ -560,17 +561,11 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
                                         <span>{formData['Quote No'] || <span className="text-muted-foreground italic">N/A</span>}</span>
                                         <button
                                             type="button"
-                                            onClick={() => handleNavigation({
-                                                view: 'quotations',
-                                                payload: {
-                                                    action: 'create',
-                                                    initialData: {
+                                            onClick={() => openQuotationTab(null, {
                                                         'Company Name': formData['Company Name'],
                                                         'Contact Name': formData['Contact Name'],
                                                         'Pipeline No': formData['Pipeline No']
-                                                    }
-                                                }
-                                            })}
+                                                    })}
                                             className="text-xs flex items-center gap-1 text-brand-600 hover:text-brand-800 font-medium ml-2"
                                         >
                                             <Plus className="w-3 h-3" /> Create
@@ -585,7 +580,7 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
                                     onChange={handleQuoteSelect}
                                     options={quotationOptions}
                                     placeholder="Select from system..."
-                                    actionButton={<button type="button" onClick={() => handleNavigation({ view: 'quotations', payload: { action: 'create', initialData: { 'Company Name': formData['Company Name'], 'Pipeline No': formData['Pipeline No'] } } })} className="text-xs text-brand-600 font-semibold hover:underline">+ Create New</button>}
+                                    actionButton={<button type="button" onClick={() => openQuotationTab(null, { 'Company Name': formData['Company Name'], 'Pipeline No': formData['Pipeline No'] })} className="text-xs text-brand-600 font-semibold hover:underline">+ Create New</button>}
                                 />
                             )}
 
@@ -598,6 +593,7 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
                                             type="button"
                                             onClick={() => handleNavigation({
                                                 view: 'sale-orders',
+                                                action: 'create',
                                                 payload: {
                                                     action: 'create',
                                                     initialData: {
@@ -621,7 +617,7 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
                                     onChange={handleSOSelect}
                                     options={soOptions}
                                     placeholder="Auto link from Quote..."
-                                    actionButton={<button type="button" onClick={() => handleNavigation({ view: 'sale-orders', payload: { action: 'create', initialData: { 'Company Name': formData['Company Name'], 'Pipeline No': formData['Pipeline No'] } } })} className="text-xs text-brand-600 font-semibold hover:underline">+ Create New</button>}
+                                    actionButton={<button type="button" onClick={() => handleNavigation({ view: 'sale-orders', action: 'create', payload: { action: 'create', initialData: { 'Company Name': formData['Company Name'], 'Pipeline No': formData['Pipeline No'] } } })} className="text-xs text-brand-600 font-semibold hover:underline">+ Create New</button>}
                                 />
                             )}
 

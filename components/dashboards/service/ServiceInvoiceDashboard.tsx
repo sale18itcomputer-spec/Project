@@ -283,8 +283,8 @@ const ServiceInvoiceDashboard: React.FC = () => {
                     : <span className="text-xs text-muted-foreground italic">{v}</span>;
             },
         },
-        { accessorKey: 'Company Name', header: 'Company', isSortable: true },
-        { accessorKey: 'Contact Name', header: 'Contact', isSortable: true },
+        { accessorKey: 'Company Name', header: 'Company Name', isSortable: true },
+        { accessorKey: 'Contact Name', header: 'Contact Name', isSortable: true },
         {
             accessorKey: 'Amount',
             header: 'Amount',

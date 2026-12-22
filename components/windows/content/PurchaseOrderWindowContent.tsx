@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { PurchaseOrder, PurchaseOrderItem } from '@/types';
 import { useData } from '@/contexts/DataContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
 import { supabase } from '@/lib/supabase';
@@ -20,6 +21,9 @@ import PdfPreviewPane from '@/components/pdf/PdfPreviewPane';
 import NumericInput from '../../common/NumericInput';
 import NewPricelistItemModal from '@/components/modals/NewPricelistItemModal';
 import { brandOptions, CATEGORIES, paymentTermOptions } from '@/utils/standardLists';
+import { COMPANY_SHIP_TO, purchaseOrderProblem, purchaseOrderWarnings, shipToOf, vendorTerm } from '@/lib/purchaseOrderRules';
+import FormWarnings from '@/components/common/FormWarnings';
+import { formatPhone } from '@/utils/phone';
 
 // ── POItemCombobox ────────────────────────────────────────────────────────────
 // Searches vendor_pricelist (dealer items) + main pricelist (B2C items) so
@@ -219,6 +223,8 @@ interface PurchaseOrderWindowContentProps {
 const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({ windowId, poId, initialData }) => {
     const { vendors, vendorPricelist, pricelist, purchaseOrders, refetchData } = useData();
     const { currentUser } = useAuth();
+    const { can } = usePermissions();
+    const canSave = can('purchase_orders', poId ? 'edit' : 'create');
     const { addToast } = useToast();
     const { windows, openWindow, closeWindow, updateWindow } = useWindowManager();
 
@@ -236,11 +242,11 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
         delivery_date: '',
         payment_term: '',
         vendor_id: '',
-        ship_to_address: 'Limperial Co., Ltd.\nNo. 123, St. 456, Phnom Penh, Cambodia',
+        ship_to_address: COMPANY_SHIP_TO,
         ordered_by_name: currentUser?.Name || '',
         ordered_by_phone: currentUser?.['Phone 1'] || '',
         currency: 'USD',
-        tax_type: 'VAT',
+        tax_type: 'NON-VAT',
         status: 'Draft',
         remarks: '',
         prepared_by: currentUser?.Name || '',
@@ -283,9 +289,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                     if (Array.isArray(parsedItems) && parsedItems.length > 0) {
                         setItems(parsedItems.map((item: any, idx: number) => ({
                             ...item,
-                            id: undefined,
-                            purchase_order_id: undefined,
-                            line_number: idx + 1
+                            line_number: item.is_promotion ? item.line_number : idx + 1
                         })));
                     }
                 } catch (e) {
@@ -298,6 +302,8 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     }, [poId, initialData]);
 
     const [isSaving, setIsSaving] = useState(false);
+    // Saving before the lines are in would remove them from the order.
+    const [itemsReady, setItemsReady] = useState(!poId);
     const [signaturePadding, setSignaturePadding] = useState(0);
 
     // Completing a PO that has no inventory yet normally books its lines into stock.
@@ -343,6 +349,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     const ticket = useRef(newTicket());
 
     const totals = useMemo(() => purchaseTotals(items, formData.tax_type), [items, formData.tax_type]);
+    const warnings = useMemo(() => purchaseOrderWarnings(formData, items, pricelist), [formData, items, pricelist]);
 
     const pdfOptions = useMemo(() => {
         const selectedVendor = vendors?.find(v => v.id === formData.vendor_id);
@@ -427,7 +434,8 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
             setFormData({
                 ...existingPO,
                 order_date: formatToInputDate(existingPO.order_date),
-                delivery_date: formatToInputDate(existingPO.delivery_date)
+                delivery_date: formatToInputDate(existingPO.delivery_date),
+                ship_to_address: shipToOf(existingPO.ship_to_address),
             });
             loadPOItems(existingPO.id!);
         } else {
@@ -453,12 +461,15 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     };
 
     const loadPOItems = async (id: string) => {
-        const { data } = await supabase
+        setItemsReady(false);
+        const { data, error } = await supabase
             .from('purchase_order_items')
             .select('*')
             .eq('po_id', id)
             .order('line_number', { ascending: true });
+        if (error) addToast('The lines of this order could not be loaded. Close it and open it again.', 'error');
         if (data) {
+            setItemsReady(true);
             setItems(data.map(row => ({
                 ...row,
                 brand:        row.brand    ?? '',
@@ -487,9 +498,9 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                     vendor_name: vendor.vendor_name,
                     vendor_address: vendor.address || '',
                     vendor_contact: vendor.contact_person || '',
-                    vendor_phone: vendor.phone || '',
+                    vendor_phone: formatPhone(vendor.phone),
                     vendor_email: vendor.email || '',
-                    payment_term: vendor.payment_terms || prev.payment_term
+                    payment_term: vendorTerm(vendor, purchaseOrders) || prev.payment_term
                 }));
             }
         }
@@ -537,12 +548,22 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     };
 
     const handleSave = async () => {
+        if (!canSave) return;
+        if (!itemsReady) {
+            addToast('The lines of this order are still loading.', 'error');
+            return;
+        }
         if (!formData.vendor_id) {
             addToast('Please select a vendor', 'error');
             return;
         }
         if (!hasLineItemContent(items)) {
             addToast('Add at least one line item before saving the PO.', 'error');
+            return;
+        }
+        const problem = purchaseOrderProblem(formData, existingPO?.status);
+        if (problem) {
+            addToast(problem, 'error');
             return;
         }
         setIsSaving(true);
@@ -587,7 +608,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     };
 
     useEffect(() => {
-        const title = existingPO ? `Edit PO: ${formData.po_number}` : 'New Purchase Order';
+        const title = existingPO ? `${canSave ? 'Edit' : 'View'} PO: ${formData.po_number}` : 'New Purchase Order';
 
         const footer = (
             <div className="flex justify-between items-center w-full">
@@ -598,30 +619,32 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                     <button
                         type="button"
                         onClick={openPreviewWindow}
+                        aria-label="Preview"
                         className={`flex items-center gap-2 px-4 py-2 rounded-lg transition text-sm font-semibold shadow-sm border ${
                             isPreviewOpen
                                 ? 'bg-brand-500/10 text-brand-600 border-brand-500/30'
                                 : 'bg-card text-muted-foreground border-border hover:bg-muted hover:text-foreground'
                         }`}
                     >
-                        <Eye size={14} /> Preview
+                        <Eye size={14} /> <span className="hidden sm:inline">Preview</span>
                     </button>
                     <button
                         type="button"
                         onClick={handleDownloadPDF}
+                        aria-label="Download PDF"
                         className="flex items-center gap-2 px-4 py-2 border border-brand-500/30 rounded-lg hover:bg-brand-500/10 transition text-sm font-semibold bg-card text-brand-600 shadow-sm"
                     >
-                        <Download size={14} /> Download PDF
+                        <Download size={14} /> <span className="hidden sm:inline">Download PDF</span>
                     </button>
-                    <button type="button" onClick={handleSave} disabled={isSaving} className="bg-primary hover:brightness-110 text-primary-foreground font-bold py-2 px-8 rounded-lg transition-all duration-200 shadow-lg shadow-brand-500/20 min-w-[100px] flex items-center justify-center text-sm disabled:opacity-50">
+                    {canSave && <button type="button" onClick={handleSave} disabled={isSaving} className="bg-primary hover:brightness-110 text-primary-foreground font-bold py-2 px-5 sm:px-8 rounded-lg transition-all duration-200 shadow-lg shadow-brand-500/20 min-w-[100px] flex items-center justify-center text-sm disabled:opacity-50">
                         {isSaving ? <Loader2 size={16} className="animate-spin" /> : <><Save size={14} className="mr-2" /> Save</>}
-                    </button>
+                    </button>}
                 </div>
             </div>
         );
 
         updateWindow(windowId, { title, footer });
-    }, [windowId, existingPO, formData, items, totals, vendors, isSaving, isPreviewOpen, previewWindowId, updateWindow, closeWindow]);
+    }, [windowId, existingPO, formData, items, itemsReady, totals, vendors, isSaving, canSave, isPreviewOpen, previewWindowId, updateWindow, closeWindow]);
 
     return (
         <form id={`po-form-${windowId}`} onSubmit={e => { e.preventDefault(); handleSave(); }} className="space-y-6">
@@ -643,7 +666,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                     </div>
                     <FormInput name="vendor_name" label="Vendor Name" value={formData.vendor_name || ''} onChange={handleInputChange} required />
                     <FormInput name="vendor_contact" label="Contact Name" value={formData.vendor_contact || ''} onChange={handleInputChange} />
-                    <FormInput name="vendor_phone" label="Phone Number" value={formData.vendor_phone || ''} onChange={handleInputChange} />
+                    <FormInput type="tel" name="vendor_phone" label="Phone Number" value={formData.vendor_phone || ''} onChange={handleInputChange} />
                     <FormInput name="vendor_email" label="Email Address" value={formData.vendor_email || ''} onChange={handleInputChange} type="email" />
                     <div className="md:col-span-2 mt-2">
                         <FormTextarea name="vendor_address" label="Vendor Address" value={formData.vendor_address || ''} onChange={handleInputChange} rows={2} />
@@ -651,7 +674,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                 </FormSection>
 
                 <FormSection title="Order Details">
-                    <FormInput name="po_number" label="PO Number #" value={formData.po_number || ''} onChange={handleInputChange} readOnly />
+                    <FormInput name="po_number" label="PO No." value={formData.po_number || ''} onChange={handleInputChange} readOnly />
                     <div className="grid grid-cols-2 gap-4">
                         <FormSelect name="status" label="Status" value={formData.status || 'Draft'} onChange={handleInputChange} options={['Draft', 'Approved', 'Sent', 'Completed', 'Cancelled']} />
                         <FormSelect name="tax_type" label="Tax Type" value={formData.tax_type || 'VAT'} onChange={handleInputChange} options={['VAT', 'NON-VAT']} />
@@ -687,9 +710,9 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
                     <FormInput name="delivery_date" label="Delivery Date" value={formData.delivery_date || ''} onChange={handleInputChange} type="date" />
                     <datalist id="po-brand-choices">{brandOptions(pricelist).map(b => <option key={b} value={b} />)}</datalist>
                     <datalist id="po-category-choices">{CATEGORIES.map(c => <option key={c} value={c} />)}</datalist>
-                    <FormSelect name="payment_term" label="Payment Term" value={formData.payment_term || ''} onChange={handleInputChange} options={paymentTermOptions(formData.payment_term)} />
-                    <FormInput name="ordered_by_name" label="Order By Name" value={formData.ordered_by_name || ''} onChange={handleInputChange} />
-                    <FormInput name="ordered_by_phone" label="Order By Phone" value={formData.ordered_by_phone || ''} onChange={handleInputChange} />
+                    <FormSelect name="payment_term" label="Payment Term" required value={formData.payment_term || ''} onChange={handleInputChange} options={paymentTermOptions(formData.payment_term)} />
+                    <FormInput name="ordered_by_name" label="Ordered By" value={formData.ordered_by_name || ''} onChange={handleInputChange} />
+                    <FormInput type="tel" name="ordered_by_phone" label="Ordered By Phone" value={formData.ordered_by_phone || ''} onChange={handleInputChange} />
                     <div className="md:col-span-2 mt-2">
                         <FormTextarea name="ship_to_address" label="Ship To Address" value={formData.ship_to_address || ''} onChange={handleInputChange} rows={2} />
                     </div>
@@ -908,6 +931,8 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
 
             {/* Signature Section */}
             <div className="grid grid-cols-1 @md:grid-cols-2 gap-6">
+                <FormWarnings messages={warnings} />
+
                 <FormSection title="Preparation">
                     <div className="grid grid-cols-1 gap-4">
                         <FormInput name="prepared_by" label="Prepared By" value={formData.prepared_by} onChange={handleInputChange} />

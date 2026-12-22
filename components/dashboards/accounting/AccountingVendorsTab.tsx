@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { exportBillVendors } from '../../../utils/exportAccountingXlsx';
 import SearchInput from '../../common/SearchInput';
+import { StatusBadge } from '../../ui/status-badge';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -56,15 +57,6 @@ const TypeBadge = ({ type }: { type: string }) => (
     </span>
 );
 
-const StatusBadge = ({ status }: { status: string }) => (
-    status === 'Active'
-        ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-700">
-            <CheckCircle2 size={10} /> Active
-          </span>
-        : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-muted text-muted-foreground border border-border">
-            <AlertCircle size={10} /> Inactive
-          </span>
-);
 
 // ── Vendor Form (create / edit) ───────────────────────────────────────────────
 

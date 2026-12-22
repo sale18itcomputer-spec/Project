@@ -10,7 +10,7 @@ import { useNavigation } from "../../../contexts/NavigationContext";
 import { useB2B } from "../../../contexts/B2BContext";
 import { createSaleOrderSheet, readQuotationSheetData, uploadFile, generateSaleOrderNo } from "../../../services/api";
 import { formatToInputDate } from "../../../utils/time";
-import { loadedLineAmount } from "../../../utils/docRules";
+import { loadedLineAmount, quotedPrice } from "../../../utils/docRules";
 import { FormSection, FormInput, FormSelect } from "../../common/FormControls";
 import PrintableSaleOrder from "../../pdf/PrintableSaleOrder";
 import PdfPreviewPane from "../../pdf/PdfPreviewPane";
@@ -26,6 +26,7 @@ import { ScrollArea } from "../../ui/scroll-area";
 import { useColumnWidths } from "../../../hooks/useColumnWidths";
 import { ColumnWidthPopover } from "./ColumnWidthPopover";
 import { readFormDraft, useFormDraft } from "../../../hooks/useFormDraft";
+import { openQuotationTab } from "../../../lib/quotationTab";
 import type { BuildComponent } from "./invoice/types";
 import { carryTaxType } from "../../../lib/docTaxType";
 import { paymentTermOptions } from '@/utils/standardLists';
@@ -236,7 +237,7 @@ const PricelistCombobox: React.FC<{
                 disabled={disabled}
             />
             {isOpen && !disabled && mergedResults.length > 0 && (
-                <div className="absolute z-[1400] w-[480px] mt-1 bg-card rounded-md shadow-lg border border-border">
+                <div className="absolute z-[1400] w-[480px] max-w-[calc(100vw-5rem)] mt-1 bg-card rounded-md shadow-lg border border-border">
                     <ScrollArea className="max-h-80">
                         {/* Section headers when both sources present */}
                         {mergedResults.some(r => r.source === 'inventory') && (
@@ -373,9 +374,9 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
                         description: resolvedDescription,
                         qty: item.isPromotion ? 0 : (item.qty || 1),
                         unitPrice: item.unitPrice || 0,
-                        commission: 0,
+                        commission: item.commission || 0,
                         // Cashback/promotion rows carry their own negative amount and must stay flagged as promotions.
-                        amount: loadedLineAmount(item, (item.qty || 1) * (item.unitPrice || 0)),
+                        amount: loadedLineAmount(item, (item.qty || 1) * quotedPrice(item)),
                         ...(item.isPromotion ? { isPromotion: true } : {}),
                     };
                 });
@@ -711,57 +712,59 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
         setSaleOrder(prev => ({ ...prev, 'Attachment': '' }));
     };
 
+    // The number this window has saved under. A new order gets a fresh one from the shared counter, once.
+    const savedNo = useRef<string | null>(existingSaleOrder?.['SO No'] || null);
+
+    /** Saves the order with its lines and shows it in the list. Returns the saved order, or null if something is missing. */
+    const saveOrder = async (status: SaleOrder['Status']): Promise<SaleOrder | null> => {
+        if (!(saleOrder['Company Name'] || '').trim()) { addToast('Please enter a Company Name before saving.', 'error'); return null; }
+        if (!hasLineItemContent(items)) { addToast('Add at least one line item before saving.', 'error'); return null; }
+        const soNo = savedNo.current ?? await generateSaleOrderNo(isB2B);
+        const order = {
+            'SO No': soNo,
+            'SO Date': saleOrder['SO Date'] || null,
+            'File': saleOrder.File || '',
+            'Quote No': saleOrder['Quote No'] || null,
+            'Company Name': saleOrder['Company Name'] || '',
+            'Contact Name': saleOrder['Contact Name'] || '',
+            'Phone Number': saleOrder['Phone Number'] || '',
+            'Email': saleOrder.Email || '',
+            'Tax': String(totals.tax),
+            'Total Amount': String(totals.grandTotal),
+            'Commission': saleOrder.Commission ? String(saleOrder.Commission) : '0',
+            'Status': status,
+            'Delivery Date': saleOrder['Delivery Date'],
+            'Payment Term': saleOrder['Payment Term'],
+            'Bill Invoice': saleOrder['Bill Invoice'],
+            'Install Software': saleOrder['Install Software'],
+            'Currency': saleOrder.Currency || 'USD',
+            'Created By': saleOrder['Created By'] || currentUser?.Name || '',
+            'Attachment': saleOrder['Attachment'] || '',
+            'Company Address': saleOrder['Company Address'] || '',
+            'Prepared By': saleOrder['Prepared By'] || '',
+            'Approved By': saleOrder['Approved By'] || '',
+            'Prepared By Position': saleOrder['Prepared By Position'] || '',
+            'Approved By Position': saleOrder['Approved By Position'] || '',
+            'Remark': saleOrder['Remark'] || '',
+            'Terms and Conditions': saleOrder['Terms and Conditions'] || '',
+            'ItemsJSON': items,
+        } as unknown as SaleOrder;
+        savedNo.current = soNo; // a second try after a failed save keeps the number, so none is skipped
+        await createSaleOrderSheet(soNo, order);
+        refetchModule('Sale Orders');
+        // The lines stay on the row in the list, or reopening it would show those of the quotation.
+        setSaleOrders(current => current?.some(so => so['SO No'] === soNo) ? current.map(so => so['SO No'] === soNo ? order : so) : [order, ...(current ?? [])]);
+        submitted.current = true;
+        clearDraft();
+        setHasDraftState(false);
+        return order;
+    };
+
     const handleSave = async () => {
-        if (!(saleOrder['Company Name'] || '').trim()) { addToast('Please enter a Company Name before saving.', 'error'); return; }
-        if (!hasLineItemContent(items)) { addToast('Add at least one line item before saving.', 'error'); return; }
         setIsSubmitting(true);
         try {
-            // Fresh number for a NEW sale order (avoids concurrent stale-max collisions).
-            const soNo = existingSaleOrder
-                ? (existingSaleOrder['SO No'] || saleOrder['SO No'] || nextSaleOrderNumber)
-                : await generateSaleOrderNo(isB2B);
-            const masterSheetData: SaleOrder = {
-                'SO No': soNo,
-                'SO Date': saleOrder['SO Date'] || null,
-                'File': '',
-                'Quote No': saleOrder['Quote No'] || null,
-                'Company Name': saleOrder['Company Name'] || '',
-                'Contact Name': saleOrder['Contact Name'] || '',
-                'Phone Number': saleOrder['Phone Number'] || '',
-                'Email': saleOrder.Email || '',
-                'Tax': String(totals.tax),
-                'Total Amount': String(totals.grandTotal),
-                'Commission': saleOrder.Commission ? String(saleOrder.Commission) : '0',
-                'Status': saleOrder.Status || 'Pending',
-                'Delivery Date': saleOrder['Delivery Date'],
-                'Payment Term': saleOrder['Payment Term'],
-                'Bill Invoice': saleOrder['Bill Invoice'],
-                'Install Software': saleOrder['Install Software'],
-                'Currency': saleOrder.Currency || 'USD',
-                'Created By': saleOrder['Created By'] || currentUser?.Name || '',
-                'Attachment': saleOrder['Attachment'] || '',
-                'Company Address': saleOrder['Company Address'] || '',
-                'Prepared By': saleOrder['Prepared By'] || '',
-                'Approved By': saleOrder['Approved By'] || '',
-                'Prepared By Position': saleOrder['Prepared By Position'] || '',
-                'Approved By Position': saleOrder['Approved By Position'] || '',
-                'Remark': saleOrder['Remark'] || '',
-                'Terms and Conditions': saleOrder['Terms and Conditions'] || '',
-            };
-            const payload = { ...masterSheetData, 'ItemsJSON': items };
-            await createSaleOrderSheet(masterSheetData['SO No'], payload);
-            refetchModule('Sale Orders');
-            // Keep ItemsJSON in the optimistic row so reopening shows the items.
-            const optimisticRow = payload as unknown as SaleOrder;
-            if (existingSaleOrder && existingSaleOrder['SO No']) {
-                setSaleOrders(current => current ? current.map(so => so['SO No'] === soNo ? optimisticRow : so) : [optimisticRow]);
-            } else {
-                setSaleOrders(current => current ? [optimisticRow, ...current] : [optimisticRow]);
-            }
-            submitted.current = true;
-            clearDraft();
-            setHasDraftState(false);
-            setSuccessInfo({ soNo });
+            const order = await saveOrder(saleOrder.Status || 'Pending');
+            if (order) setSuccessInfo({ soNo: order['SO No'] });
         } catch (err: any) {
             // Was missing entirely — a save failure used to be swallowed silently.
             addToast(err?.message || 'Failed to save the sale order. Please try again.', 'error');
@@ -772,12 +775,8 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
 
     const handleViewQuote = () => {
         if (saleOrder['Quote No']) {
-            const quote = quotations?.find(q => q['Quote No'] === saleOrder['Quote No']);
-            if (quote) {
-                handleNavigation({ view: 'quotations', payload: { action: 'edit', data: quote } });
-            } else {
-                handleNavigation({ view: 'quotations', filter: saleOrder['Quote No'] });
-            }
+            // In its own tab, so an unsaved order stays as it is.
+            openQuotationTab(saleOrder['Quote No']);
         } else {
             addToast('No linked quotation found for this order.', 'info');
         }
@@ -786,49 +785,15 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
     const handleConvertToInvoice = async () => {
         setIsSubmitting(true);
         try {
-            setSaleOrder(prev => ({ ...prev, Status: 'Completed' as const }));
-            const masterSheetData: SaleOrder = {
-                'SO No': saleOrder['SO No'] || nextSaleOrderNumber,
-                'SO Date': saleOrder['SO Date'] || null,
-                'File': '',
-                'Quote No': saleOrder['Quote No'] || null,
-                'Company Name': saleOrder['Company Name'] || '',
-                'Contact Name': saleOrder['Contact Name'] || '',
-                'Phone Number': saleOrder['Phone Number'] || '',
-                'Email': saleOrder.Email || '',
-                'Tax': String(totals.tax),
-                'Total Amount': String(totals.grandTotal),
-                'Commission': saleOrder.Commission ? String(saleOrder.Commission) : '0',
-                'Status': 'Completed',
-                'Delivery Date': saleOrder['Delivery Date'],
-                'Payment Term': saleOrder['Payment Term'],
-                'Bill Invoice': saleOrder['Bill Invoice'],
-                'Install Software': saleOrder['Install Software'],
-                'Currency': saleOrder.Currency || 'USD',
-                'Created By': saleOrder['Created By'] || currentUser?.Name || '',
-                'Attachment': saleOrder['Attachment'] || '',
-                'Company Address': saleOrder['Company Address'] || '',
-                'Prepared By': saleOrder['Prepared By'] || '',
-                'Approved By': saleOrder['Approved By'] || '',
-                'Prepared By Position': saleOrder['Prepared By Position'] || '',
-                'Approved By Position': saleOrder['Approved By Position'] || '',
-                'Remark': saleOrder['Remark'] || '',
-                'Terms and Conditions': saleOrder['Terms and Conditions'] || '',
-            };
-            const payload = { ...masterSheetData, 'ItemsJSON': items };
-            await createSaleOrderSheet(masterSheetData['SO No'], payload);
-            if (setSaleOrders) {
-                setSaleOrders(prev => {
-                    const base = prev ? prev.filter(so => so['SO No'] !== masterSheetData['SO No']) : [];
-                    return [masterSheetData as any, ...base];
-                });
-            }
-            handleNavigation({ view: 'invoices', payload: { action: 'create', soData: { ...masterSheetData, 'ItemsJSON': items } } });
+            const order = await saveOrder('Completed');
+            if (!order) return;
+            setSaleOrder(prev => ({ ...prev, 'SO No': order['SO No'], Status: 'Completed' as const }));
+            handleNavigation({ view: 'invoices', action: 'create', payload: { action: 'create', soData: order } });
             // NOTE: this only opens a new Invoice window pre-filled from the SO —
             // nothing is created/saved yet. The toast must say so; wording it as
             // "converted" implies completion and led to a real invoice being missed
             // (the user believed it was done and never clicked Save on the new window).
-            addToast('Sale Order marked as Completed — review and save the new Invoice to finish.', 'success');
+            addToast('Sale Order marked as Completed. Review the new invoice, then save it: it is not saved yet.', 'success');
         } catch (err: any) {
             addToast('Error during conversion: ' + err.message, 'error');
         } finally {
@@ -1015,7 +980,7 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
                     />
 
                     {/* Form Sidebar — right side */}
-                    <div className={`bg-card border-l border-border transition-all duration-300 flex flex-col flex-shrink-0 ${showFormPanel ? 'w-[480px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
+                    <div className={`bg-card border-l border-border transition-all duration-300 flex flex-col flex-shrink-0 ${showFormPanel ? 'w-full sm:w-[480px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
                         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
                             <div className="flex items-center gap-2">
                                 <h3 className="text-sm font-bold text-foreground">Sale Order Information</h3>
@@ -1060,7 +1025,7 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
                                             allowCustomValue
                                         />
                                     </div>
-                                    <FormInput label="Phone" name="Phone Number" value={saleOrder['Phone Number'] || ''} onChange={handleHeaderChange} />
+                                    <FormInput type="tel" label="Phone" name="Phone Number" value={saleOrder['Phone Number'] || ''} onChange={handleHeaderChange} />
                                     <FormInput label="Email" name="Email" type="email" value={saleOrder.Email || ''} onChange={handleHeaderChange} />
                                 </FormSection>
 

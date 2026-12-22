@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
 import { SaleOrder } from '@/types';
 import { useData } from '@/contexts/MiniAppDataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { createSaleOrderSheet } from '@/services/api';
+import { createSaleOrderSheet, generateSaleOrderNo } from '@/services/api';
 import { formatToInputDate } from '@/utils/time';
 import { paymentTermOptions } from '@/utils/standardLists';
 import {
@@ -13,6 +13,7 @@ import {
     MobileInput, MobileTextarea, MobileSelect, MobileSearchSelect,
     MobileLineItemCard, MobileAddItemBtn, MobileTotals, MiniLineItem,
 } from './MobileFormBase';
+import { lineAmount, linesTotal, openLines, PhoneLine, renumber } from '@/lib/miniapp/lines';
 
 const STATUS_OPTIONS = ['Pending', 'Completed', 'Cancel'];
 const CURRENCY_OPTIONS = ['USD', 'KHR'];
@@ -30,10 +31,13 @@ interface Props {
 }
 
 export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initialData }: Props) {
-    const { saleOrders, setSaleOrders, companies, contacts, quotations, refetchModule } = useData();
+    const { saleOrders, setSaleOrders, companies, contacts, quotations, fetchModule, refetchModule } = useData();
+    // What the pickers offer.
+    useEffect(() => { fetchModule('Company List', 'Contact_List', 'Quotations'); }, [fetchModule]);
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
+    const newNo = useRef<string | null>(null); // kept for a second try, so no number is skipped
 
     const nextSONo = useMemo(() => {
         if (!saleOrders?.length) return 'SO-0000001';
@@ -45,7 +49,7 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
     }, [saleOrders]);
 
     const [doc, setDoc] = useState<Partial<SaleOrder>>({});
-    const [items, setItems] = useState<MiniLineItem[]>([
+    const [items, setItems] = useState<PhoneLine[]>([
         { id: `i-${Date.now()}`, no: 1, itemCode: '', modelName: '', description: '', qty: 1, unitPrice: 0, amount: 0 },
     ]);
 
@@ -58,17 +62,8 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
                 'SO Date': existingSaleOrder['SO Date'] ? formatToInputDate(existingSaleOrder['SO Date']) : today(),
                 'Delivery Date': existingSaleOrder['Delivery Date'] ? formatToInputDate(existingSaleOrder['Delivery Date']) : today(),
             });
-            try {
-                const parsed = typeof existingSaleOrder.ItemsJSON === 'string'
-                    ? JSON.parse(existingSaleOrder.ItemsJSON)
-                    : existingSaleOrder.ItemsJSON;
-                if (Array.isArray(parsed) && parsed.length) setItems(parsed.map((it: any, i: number) => ({
-                    id: it.id || `i-${Date.now()}-${i}`, no: it.no ?? i + 1,
-                    itemCode: it.itemCode || '', modelName: it.modelName || '',
-                    description: it.description || '', qty: it.qty ?? 1,
-                    unitPrice: it.unitPrice ?? 0, amount: it.amount ?? 0,
-                })));
-            } catch { }
+            const lines = openLines(existingSaleOrder.ItemsJSON);
+            if (lines.length) setItems(lines);
         } else {
             setDoc(p => p['SO No'] ? p : {
                 'SO No': nextSONo,
@@ -90,7 +85,7 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
     }, [existingSaleOrder, nextSONo, currentUser, initialData]);
 
     const totals = useMemo(() => {
-        const sub = items.reduce((s, i) => s + (Number(i.qty) * Number(i.unitPrice)), 0);
+        const sub = linesTotal(items);
         const tax = doc['Bill Invoice'] === 'VAT' ? sub * 0.1 : 0;
         return { subTotal: sub, tax, grandTotal: sub + tax };
     }, [items, doc['Bill Invoice']]);
@@ -124,15 +119,8 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
             'Bill Invoice': q['Tax Type'] === 'Commercial Invoice' ? 'Commercial Invoice' : q['Tax Type'] === 'VAT' ? 'VAT' : 'NON-VAT',
             'Currency': q.Currency || 'USD',
         }));
-        try {
-            const parsed = typeof q.ItemsJSON === 'string' ? JSON.parse(q.ItemsJSON) : q.ItemsJSON;
-            if (Array.isArray(parsed) && parsed.length) setItems(parsed.map((it: any, i: number) => ({
-                id: it.id || `i-${Date.now()}-${i}`, no: it.no ?? i + 1,
-                itemCode: it.itemCode || '', modelName: it.modelName || '',
-                description: it.description || '', qty: it.qty ?? 1,
-                unitPrice: it.unitPrice ?? 0, amount: it.amount ?? 0,
-            })));
-        } catch { }
+        const lines = openLines(q.ItemsJSON);
+        if (lines.length) setItems(lines);
         addToast(`Loaded items from ${quoteNo}`, 'success');
     }, [quotations, addToast]);
 
@@ -140,7 +128,7 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
         setItems(prev => prev.map(it => {
             if (it.id !== id) return it;
             const upd = { ...it, [field]: value };
-            upd.amount = (Number(upd.qty) || 0) * (Number(upd.unitPrice) || 0);
+            upd.amount = lineAmount(upd);
             return upd;
         }));
     };
@@ -152,20 +140,22 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
 
     const removeItem = (id: string) => {
         if (items.length === 1) return;
-        setItems(p => p.filter(i => i.id !== id).map((it, idx) => ({ ...it, no: idx + 1 })));
+        setItems(p => renumber(p.filter(i => i.id !== id)));
     };
 
     const handleSave = async () => {
-        if (!doc['SO No'] || !doc['Company Name']) {
-            addToast('Please fill in SO No. and Company Name', 'error');
+        if (!doc['Company Name']) {
+            addToast('Please fill in the Company Name', 'error');
             return;
         }
         setIsSaving(true);
         try {
+            // A new order takes its number from the shared counter when it is saved.
+            const soNo = existingSaleOrder?.['SO No'] || (newNo.current ??= await generateSaleOrderNo());
             const masterData: SaleOrder = {
-                'SO No': doc['SO No']!,
+                'SO No': soNo,
                 'SO Date': doc['SO Date'] || null,
-                'File': '',
+                'File': doc['File'] || '',
                 'Quote No': doc['Quote No'] || '',
                 'Company Name': doc['Company Name'] || '',
                 'Contact Name': doc['Contact Name'] || '',
@@ -173,7 +163,7 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
                 'Email': doc['Email'] || '',
                 'Tax': String(totals.tax),
                 'Total Amount': String(totals.grandTotal),
-                'Commission': '0',
+                'Commission': doc['Commission'] || '0',
                 'Status': doc['Status'] || 'Pending',
                 'Delivery Date': doc['Delivery Date'] || '',
                 'Payment Term': doc['Payment Term'] || '',
@@ -191,11 +181,12 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
                 'Terms and Conditions': doc['Terms and Conditions'] || '',
             };
             const payload = { ...masterData, ItemsJSON: items };
-            await createSaleOrderSheet(masterData['SO No'], payload);
+            await createSaleOrderSheet(soNo, payload);
+            const row = payload as unknown as SaleOrder;
             if (existingSaleOrder) {
-                setSaleOrders(cur => cur ? cur.map(so => so['SO No'] === masterData['SO No'] ? masterData : so) : [masterData]);
+                setSaleOrders(cur => cur ? cur.map(so => so['SO No'] === soNo ? row : so) : [row]);
             } else {
-                setSaleOrders(cur => cur ? [masterData, ...cur] : [masterData]);
+                setSaleOrders(cur => cur ? [row, ...cur] : [row]);
             }
             refetchModule('Sale Orders');
             addToast(`Sale Order ${masterData['SO No']} saved!`, 'success');

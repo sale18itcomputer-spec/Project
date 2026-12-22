@@ -18,6 +18,8 @@ import ErrorState from '../../common/ErrorState';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
+import { formatPhone } from '../../../utils/phone';
 
 const VENDOR_COLUMNS_VISIBILITY_KEY = 'limperial-vendor-columns-visibility';
 
@@ -61,21 +63,14 @@ const VendorDashboard: React.FC = () => {
             cell: (value: string) => <span className="font-semibold text-foreground">{value}</span>
         },
         { accessorKey: 'category', header: 'Category', isSortable: true },
-        { accessorKey: 'contact_person', header: 'Contact Person', isSortable: true },
-        { accessorKey: 'phone', header: 'Phone', isSortable: true },
+        { accessorKey: 'contact_person', header: 'Contact Name', isSortable: true },
+        { accessorKey: 'phone', header: 'Phone', isSortable: true, cell: (value: string) => formatPhone(value) },
         { accessorKey: 'email', header: 'Email', isSortable: true },
         {
             accessorKey: 'status',
             header: 'Status',
             isSortable: true,
-            cell: (value: string) => {
-                const statusColor = value === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-muted text-muted-foreground';
-                return (
-                    <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full ${statusColor}`}>
-                        {value}
-                    </span>
-                );
-            },
+            cell: (value: string) => <StatusBadge status={value} />,
         },
     ], []);
 
@@ -146,6 +141,7 @@ const VendorDashboard: React.FC = () => {
                     columns={displayedColumns}
                     loading={loading}
                     onRowClick={handleViewVendor}
+                    initialSort={{ key: 'vendor_name', direction: 'ascending' }}
                     mobilePrimaryColumns={['vendor_name', 'category', 'status']}
                     cellWrapStyle={cellWrapStyle}
                     emptyState={{

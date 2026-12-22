@@ -14,7 +14,7 @@ import { DataTableColumnToggle } from "../../common/DataTableColumnToggle";
 import Spinner from "../../common/Spinner";
 import InvoiceWindowContent from "../../windows/content/InvoiceWindowContent";
 import { useIsMobile } from '../../../hooks/useIsMobile';
-import { deleteRecord, updateRecord } from "../../../services/api";
+import { deleteRecord, resolveTableByBase } from "../../../services/api";
 import { reserveInvoiceSerials } from "../../../services/reconcileInvoiceEdit";
 import { voidInvoice, voidProblem } from "../../../services/voidInvoice";
 import { newTicket } from "../../../services/saveAll";
@@ -46,6 +46,7 @@ import IconButton from "../../ui/icon-button";
 import { Button } from "../../ui/button";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { unitsUsed } from '@/services/stock';
+import { formatPhone } from '../../../utils/phone';
 
 interface InvoiceDashboardProps {
     initialPayload?: any;
@@ -138,7 +139,18 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                 : payload?.ticketData
                 ? { action: 'create', ticketData: payload.ticketData }
                 : undefined;
-            openInvoiceWindow(null, initData);
+            const soNo = payload?.soData?.['SO No'];
+            if (soNo) {
+                // An order that was converted before opens its invoice instead of starting a second one.
+                supabase.from(resolveTableByBase('invoices')).select('"Inv No", "Status"').eq('SO No', soNo).neq('Status', 'Cancel').limit(1).then(({ data, error }) => {
+                    const made = data?.[0];
+                    if (error) addToast(`Could not check whether ${soNo} has an invoice already. Please try again.`, 'error');
+                    else if (made) {
+                        addToast(`${soNo} already has invoice ${made['Inv No']} (${made['Status']}).`, 'info');
+                        openInvoiceWindow(made['Inv No']);
+                    } else openInvoiceWindow(null, initData);
+                });
+            } else openInvoiceWindow(null, initData);
         } else if (navigation.action === 'edit' && navigation.id) {
             openInvoiceWindow(navigation.id);
         }
@@ -467,10 +479,10 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
         },
         {
             accessorKey: 'Taxable',
-            header: 'Taxable',
+            header: 'Tax Type',
             isSortable: true,
             cell: (value: string | undefined) => {
-                if (!value) return <span className="text-muted-foreground/30">-</span>;
+                if (!value) return <span className="text-muted-foreground/30">—</span>;
                 const display = value === 'Yes' ? 'VAT' : value === 'No' ? 'NON-VAT' : value;
                 return <span className="font-medium text-foreground">{display}</span>;
             }
@@ -731,12 +743,12 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                                                                 </div>
                                                                 <div>
                                                                     <p className="text-xs text-muted-foreground">SO Ref</p>
-                                                                    <p className="font-medium text-foreground/80">{selectedInv['SO No'] || 'N/A'}</p>
+                                                                    <p className="font-medium text-foreground/80">{selectedInv['SO No'] || '—'}</p>
                                                                 </div>
                                                                 <div>
                                                                     <p className="text-xs text-muted-foreground">Taxable</p>
                                                                     <p className="font-medium text-foreground/80">
-                                                                        {selectedInv['Taxable'] === 'Yes' ? 'VAT' : selectedInv['Taxable'] === 'No' ? 'NON-VAT' : selectedInv['Taxable'] || 'N/A'}
+                                                                        {selectedInv['Taxable'] === 'Yes' ? 'VAT' : selectedInv['Taxable'] === 'No' ? 'NON-VAT' : selectedInv['Taxable'] || '—'}
                                                                     </p>
                                                                 </div>
                                                             </div>
@@ -760,7 +772,7 @@ const InvoiceDashboard: React.FC<InvoiceDashboardProps> = ({ initialPayload }) =
                                                             <label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">Contact</label>
                                                             <div className="mt-1 space-y-1">
                                                                 <p className="text-sm font-semibold text-foreground/80">{selectedInv['Contact Name']}</p>
-                                                                <p className="text-sm text-muted-foreground">{selectedInv['Phone Number']}</p>
+                                                                <p className="text-sm text-muted-foreground">{formatPhone(selectedInv['Phone Number'])}</p>
                                                                 <p className="text-sm text-muted-foreground">{selectedInv['Email']}</p>
                                                             </div>
                                                         </div>

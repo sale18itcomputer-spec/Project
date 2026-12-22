@@ -29,6 +29,7 @@ import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { formatPhone } from '../../../utils/phone';
 
 const DO_COLUMNS_KEY = 'limperial-do-columns-visibility';
 type ViewMode = 'table' | 'detail';
@@ -164,7 +165,7 @@ const DeliveryOrderDashboard: React.FC<Props> = ({ initialPayload }) => {
         { accessorKey: 'Contact Name', header: 'Contact Name', isSortable: true },
         {
             accessorKey: 'Delivery Date', header: 'Delivery Date', isSortable: true,
-            cell: (v: string) => v ? formatDisplayDate(v) : <span className="text-muted-foreground/30">-</span>,
+            cell: (v: string) => v ? formatDisplayDate(v) : <span className="text-muted-foreground/30">—</span>,
         },
         { accessorKey: 'Created By', header: 'Created By', isSortable: true },
         {
@@ -315,7 +316,7 @@ const DeliveryOrderDashboard: React.FC<Props> = ({ initialPayload }) => {
                                                 <div>
                                                     <label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">Document Info</label>
                                                     <div className="mt-2 grid grid-cols-2 gap-3">
-                                                        {[['DO No', selectedDO['DO No']], ['DO Date', formatDisplayDate(selectedDO['DO Date'])], ['Invoice Ref', selectedDO['Inv No'] || '–'], ['SO Ref', selectedDO['SO No'] || '–']].map(([label, val]) => (
+                                                        {[['DO No', selectedDO['DO No']], ['DO Date', formatDisplayDate(selectedDO['DO Date'])], ['Invoice Ref', selectedDO['Inv No'] || '—'], ['SO Ref', selectedDO['SO No'] || '—']].map(([label, val]) => (
                                                             <div key={label}>
                                                                 <p className="text-xs text-muted-foreground">{label}</p>
                                                                 <p className="font-semibold text-foreground/80">{val}</p>
@@ -326,8 +327,8 @@ const DeliveryOrderDashboard: React.FC<Props> = ({ initialPayload }) => {
                                                 <div>
                                                     <label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">Delivery</label>
                                                     <div className="mt-2 space-y-1">
-                                                        <p className="text-sm"><span className="text-muted-foreground">Date: </span><span className="font-medium">{selectedDO['Delivery Date'] ? formatDisplayDate(selectedDO['Delivery Date']) : '–'}</span></p>
-                                                        <p className="text-sm"><span className="text-muted-foreground">Payment Term: </span><span className="font-medium">{selectedDO['Payment Term'] || '–'}</span></p>
+                                                        <p className="text-sm"><span className="text-muted-foreground">Date: </span><span className="font-medium">{selectedDO['Delivery Date'] ? formatDisplayDate(selectedDO['Delivery Date']) : '—'}</span></p>
+                                                        <p className="text-sm"><span className="text-muted-foreground">Payment Term: </span><span className="font-medium">{selectedDO['Payment Term'] || '—'}</span></p>
                                                     </div>
                                                 </div>
                                             </div>
@@ -341,7 +342,7 @@ const DeliveryOrderDashboard: React.FC<Props> = ({ initialPayload }) => {
                                                     <label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-wider">Contact</label>
                                                     <div className="mt-1 space-y-1">
                                                         <p className="text-sm font-semibold text-foreground/80">{selectedDO['Contact Name']}</p>
-                                                        <p className="text-sm text-muted-foreground">{selectedDO['Phone Number']}</p>
+                                                        <p className="text-sm text-muted-foreground">{formatPhone(selectedDO['Phone Number'])}</p>
                                                     </div>
                                                 </div>
                                                 <div>

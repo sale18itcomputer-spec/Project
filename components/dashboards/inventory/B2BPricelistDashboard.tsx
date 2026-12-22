@@ -3,8 +3,6 @@
 import React, { useState, useMemo, useEffect, useId } from 'react';
 import { PricelistItem } from "../../../types";
 import { useData } from "../../../contexts/DataContext";
-import { useAuth } from "../../../contexts/AuthContext";
-import { useB2B } from "../../../contexts/B2BContext";
 import DataTable, { ColumnDef, CellWrapStyle } from "../../common/DataTable";
 import { parseSheetValue } from "../../../utils/formatters";
 import { LayoutGrid, Table, ListTree, ChevronDown, Pencil, Plus, Tags } from 'lucide-react';
@@ -29,11 +27,12 @@ import ErrorState from "../../common/ErrorState";
 import { Button } from "../../ui/button";
 import IconButton from "../../ui/icon-button";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
+import { StatusBadge } from '../../ui/status-badge';
 
 const PriceCell: React.FC<{ value: string; currency?: PricelistItem['Currency'] }> = ({ value, currency }) => {
     const num = parseSheetValue(value);
     if (num === 0 && String(value || '').trim() === '') {
-        return <span className="text-muted-foreground/40 text-right block w-full">-</span>;
+        return <span className="text-muted-foreground/40 text-right block w-full">—</span>;
     }
 
     const formatted = currency === 'KHR'
@@ -51,7 +50,7 @@ const DealerPriceCell: React.FC<{ value: string; currency?: PricelistItem['Curre
 
     const num = parseSheetValue(value);
     if (num === 0 && String(value || '').trim() === '') {
-        return <span className="text-muted-foreground/40 text-right block w-full">-</span>;
+        return <span className="text-muted-foreground/40 text-right block w-full">—</span>;
     }
 
     const formatted = currency === 'KHR'
@@ -65,29 +64,6 @@ const DealerPriceCell: React.FC<{ value: string; currency?: PricelistItem['Curre
     );
 };
 
-const StatusBadge: React.FC<{ status?: string; className?: string }> = ({ status, className }) => {
-    if (!status) return null;
-    const lowerStatus = status.toLowerCase();
-
-    let variant: 'destructive' | 'secondary' | 'outline' = 'secondary';
-    let customClass = '';
-
-    if (lowerStatus.includes('out of stock')) {
-        // Soft rose pill, matching Available/Pre-Order — the base `destructive`
-        // variant is a solid-fill circle with no whitespace-nowrap, which
-        // squashes a 3-word label like "Out of Stock" into 3 wrapped lines.
-        variant = 'outline';
-        customClass = 'font-semibold text-rose-500 border-rose-500/20 bg-rose-500/10';
-    } else if (lowerStatus.includes('available')) {
-        variant = 'outline';
-        customClass = 'font-semibold text-emerald-500 border-emerald-500/20 bg-emerald-500/10';
-    } else if (lowerStatus.includes('pre-order')) {
-        variant = 'outline';
-        customClass = 'font-semibold text-amber-500 border-amber-500/20 bg-amber-500/10';
-    }
-
-    return <Badge variant={variant} className={`whitespace-nowrap ${customClass} ${className}`}>{status}</Badge>;
-};
 
 
 const PricelistCard: React.FC<{
@@ -230,27 +206,21 @@ type ProcessedPricelistItem = PricelistItem & { fullDescription: string };
 const B2B_PRICELIST_COLUMNS_VISIBILITY_KEY = 'limperial-b2b-pricelist-columns-visibility';
 
 const B2BPricelistDashboard: React.FC = () => {
-    const { pricelist, loading, error } = useData();
-    const { currentUser } = useAuth();
-    const { isB2B } = useB2B();
-    const { showField, can } = usePermissions();
-
-    // Restricted access for B2B Pricelist
-    const canAccess = useMemo(() => {
-        const role = currentUser?.Role?.toLowerCase();
-        return role === 'admin' || role === 'b2b' || isB2B;
-    }, [currentUser, isB2B]);
-
-    if (!canAccess) {
-        return (
-            <div className="p-6 md:p-8 flex items-center justify-center h-full">
-                <div className="text-center">
-                    <h2 className="text-xl font-bold text-foreground mb-2">Access Restricted</h2>
-                    <p className="text-muted-foreground">You do not have permission to view the B2B Pricelist.</p>
-                </div>
+    const { canView } = usePermissions();
+    if (canView('b2b_pricelist')) return <B2BPricelist />;
+    return (
+        <div className="p-6 md:p-8 flex items-center justify-center h-full">
+            <div className="text-center">
+                <h2 className="text-xl font-bold text-foreground mb-2">Access Restricted</h2>
+                <p className="text-muted-foreground">You do not have permission to view the B2B Pricelist.</p>
             </div>
-        );
-    }
+        </div>
+    );
+};
+
+const B2BPricelist: React.FC = () => {
+    const { pricelist, loading, error } = useData();
+    const { showField, can } = usePermissions();
 
     const { handleNavigation, navigation } = useNavigation();
     const [searchQuery, setSearchQuery] = useState('');

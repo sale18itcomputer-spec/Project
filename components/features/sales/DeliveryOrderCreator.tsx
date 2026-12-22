@@ -610,7 +610,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
     );
 
     const headerRight = (
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
             <button
                 type="button"
                 onClick={() => setShowFormPanel(p => !p)}
@@ -628,17 +628,18 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
             <button
                 type="button"
                 onClick={handleDownloadPDF}
-                className="flex items-center gap-2 px-5 py-2 text-sm font-bold bg-card text-primary border border-primary/30 rounded-md hover:bg-primary/10 shadow-sm transition-all"
+                aria-label="Download PDF"
+                className="flex items-center gap-2 px-3 sm:px-5 py-2 text-sm font-bold bg-card text-primary border border-primary/30 rounded-md hover:bg-primary/10 shadow-sm transition-all"
             >
-                <Download className="w-4 h-4" /> Download PDF
+                <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download PDF</span>
             </button>
             <button
                 type="button"
                 onClick={handleSave}
                 disabled={isSubmitting}
-                className="bg-primary hover:brightness-110 text-primary-foreground font-bold py-2 px-6 rounded-md transition shadow-md text-sm disabled:opacity-50 min-w-[120px] flex items-center justify-center"
+                className="bg-primary hover:brightness-110 text-primary-foreground font-bold py-2 px-6 rounded-md transition shadow-md text-sm disabled:opacity-50 sm:min-w-[120px] flex items-center justify-center"
             >
-                {isSubmitting ? <Spinner size="sm" color="current" /> : 'Save Delivery Order'}
+                {isSubmitting ? <Spinner size="sm" color="current" /> : <>Save<span className="hidden sm:inline">&nbsp;Delivery Order</span></>}
             </button>
         </div>
     );
@@ -702,7 +703,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                     />
 
                     {/* Form Sidebar */}
-                    <div className={`bg-card border-l border-border transition-all duration-300 flex flex-col flex-shrink-0 ${showFormPanel ? 'w-[480px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
+                    <div className={`bg-card border-l border-border transition-all duration-300 flex flex-col flex-shrink-0 ${showFormPanel ? 'w-full sm:w-[480px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
                         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
                             <div className="flex items-center gap-2">
                                 <h3 className="text-sm font-bold text-foreground">Delivery Order Information</h3>
@@ -743,7 +744,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                                         />
                                     </div>
                                     <FormInput label="Contact Name" name="Contact Name" value={doc['Contact Name'] || ''} onChange={handleInputChange} />
-                                    <FormInput label="Phone Number" name="Phone Number" value={doc['Phone Number'] || ''} onChange={handleInputChange} />
+                                    <FormInput type="tel" label="Phone Number" name="Phone Number" value={doc['Phone Number'] || ''} onChange={handleInputChange} />
                                     <FormInput label="Email" name="Email" value={doc['Email'] || ''} onChange={handleInputChange} />
                                     <div className="md:col-span-2">
                                         <FormTextarea label="Company Address" name="Company Address" value={doc['Company Address'] || ''} onChange={handleInputChange} rows={2} />

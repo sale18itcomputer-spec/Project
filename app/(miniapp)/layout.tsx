@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import { Toaster } from '@/components/ui/sonner';
 import MiniAppProviders from '@/components/providers/MiniAppProviders';
 
 export const metadata: Metadata = {
@@ -27,7 +26,6 @@ export default function MiniAppLayout({ children }: { children: React.ReactNode 
                     {children}
                 </div>
             </MiniAppProviders>
-            <Toaster position="top-center" />
         </>
     );
 }

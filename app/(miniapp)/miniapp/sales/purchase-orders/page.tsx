@@ -19,7 +19,7 @@ const STATUS_COLORS = {
 };
 
 function Content() {
-    const { purchaseOrders, fetchModule, loading } = useData();
+    const { purchaseOrders, fetchModule, refetchModule, loading } = useData();
     const { handleNavigation } = useNavigation();
 
     useEffect(() => { fetchModule('Purchase Orders'); }, [fetchModule]);
@@ -57,9 +57,9 @@ function Content() {
                 emptyMessage="No purchase orders found"
                 onSelect={item => {
                     haptic('medium');
-                    handleNavigation({ view: 'purchase-orders', action: 'view', payload: { action: 'view', data: item } });
+                    handleNavigation({ view: 'purchase-orders', action: 'view', payload: { action: 'view', data: purchaseOrders?.find(p => p.po_number === item.po_number) } });
                 }}
-                onRefresh={() => { fetchModule('Purchase Orders'); }}
+                onRefresh={() => refetchModule('Purchase Orders')}
             />
             {/* FAB */}
             <button

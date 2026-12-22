@@ -17,7 +17,7 @@ const STATUS_COLORS = {
 };
 
 function Content() {
-    const { receipts, fetchModule, loading } = useData();
+    const { receipts, fetchModule, refetchModule, loading } = useData();
     const { handleNavigation } = useNavigation();
 
     useEffect(() => { fetchModule('Receipts'); }, [fetchModule]);
@@ -58,7 +58,7 @@ function Content() {
                     haptic('medium');
                     handleNavigation({ view: 'receipts', action: 'view', payload: { action: 'view', data: item } });
                 }}
-                onRefresh={() => { fetchModule('Receipts'); }}
+                onRefresh={() => refetchModule('Receipts')}
             />
             {/* FAB */}
             <button

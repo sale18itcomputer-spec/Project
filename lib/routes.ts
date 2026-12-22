@@ -69,7 +69,6 @@ export const ROUTE_META: Record<string, RouteMeta> = {
     '/period-control': { label: 'Period Control', short: 'Periods' },
     '/accounting': { label: 'Accounting' },
     '/pricing-calculator': { label: 'Pricing Calculator', short: 'Calculator' },
-    '/pdf-layout-editor': { label: 'PDF Layout Editor', short: 'PDF Layout' },
     '/assistant': { label: 'AI Assistant', short: 'Assistant' },
 };
 

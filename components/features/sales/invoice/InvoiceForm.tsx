@@ -62,7 +62,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
     const bankAccounts = useBankAccounts(askAccount);
     const accountLabel = (a: { account_number: string; account_name: string }) => `${a.account_number} · ${a.account_name}`;
     return (
-                    <div className={`bg-card border-l border-border transition-all duration-300 ease-in-out flex flex-col flex-shrink-0 ${showFormPanel ? 'w-[500px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
+                    <div className={`bg-card border-l border-border transition-all duration-300 ease-in-out flex flex-col flex-shrink-0 ${showFormPanel ? 'w-full sm:w-[500px] opacity-100' : 'w-0 opacity-0 overflow-hidden border-l-0'}`}>
                         <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-card">
                             <div className="flex items-center gap-2">
                                 <h3 className="text-sm font-bold text-foreground">{isService ? 'Service Invoice Details' : 'Document Information'}</h3>
@@ -152,7 +152,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                                     />
                                     <FormInput label="Company Name (Khmer)" name="Company Name (Khmer)" value={invoice['Company Name (Khmer)']} onChange={handleInputChange} />
                                     <FormInput label="Contact Name" name="Contact Name" value={invoice['Contact Name']} onChange={handleInputChange} />
-                                    <FormInput label="Phone Number" name="Phone Number" value={invoice['Phone Number']} onChange={handleInputChange} />
+                                    <FormInput type="tel" label="Phone Number" name="Phone Number" value={invoice['Phone Number']} onChange={handleInputChange} />
                                     <FormInput label="Email" name="Email" value={invoice['Email']} onChange={handleInputChange} />
                                     <FormSelect label="Payment Term" name="Payment Term" value={invoice['Payment Term']} onChange={handleInputChange} options={paymentTermOptions(invoice['Payment Term'])} />
                                     <FormInput label="Tin No" name="Tin No" value={invoice['Tin No']} onChange={handleInputChange} />

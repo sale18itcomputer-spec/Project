@@ -309,7 +309,7 @@ const ServiceTicketWindowContent: React.FC<ServiceTicketWindowContentProps> = ({
                             disabled={isReadOnly}
                         />
                     </div>
-                    <FormInput name="contact_phone" label="Contact Phone" value={formData.contact_phone} onChange={handleChange} readOnly={isReadOnly} />
+                    <FormInput type="tel" name="contact_phone" label="Contact Phone" value={formData.contact_phone} onChange={handleChange} readOnly={isReadOnly} />
                 </div>
             </FormSection>
 

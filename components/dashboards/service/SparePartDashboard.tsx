@@ -23,21 +23,12 @@ import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { formatCurrencySmartly } from '../../../utils/formatters';
+import { StatusBadge } from '../../ui/status-badge';
 
 const COLUMNS_VISIBILITY_KEY = 'limperial-spare-part-columns-visibility';
 
-const STATUS_STYLES: Record<string, string> = {
-  'In Stock':     'bg-emerald-500/10 text-emerald-500',
-  'Low Stock':    'bg-amber-500/10 text-amber-500',
-  'Out of Stock': 'bg-rose-500/10 text-rose-500',
-  'Discontinued': 'bg-muted text-muted-foreground',
-};
 
-const StatusBadge: React.FC<{ value: string }> = ({ value }) => (
-  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${STATUS_STYLES[value] ?? 'bg-muted text-muted-foreground'}`}>
-    {value}
-  </span>
-);
 
 const SparePartDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilter }) => {
   const { spareParts, setSpareParts, loading, error } = useData();
@@ -119,14 +110,14 @@ const SparePartDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilte
         </span>
       ),
     },
-    { accessorKey: 'unit_cost', header: 'Unit Cost', isSortable: true, cell: (v: number, row: SparePart) => `${row.currency} ${v?.toFixed(2)}` },
+    { accessorKey: 'unit_cost', header: 'Unit Cost', isSortable: true, cell: (v: number, row: SparePart) => formatCurrencySmartly(v, row.currency as 'USD' | 'KHR') },
     { accessorKey: 'supplier_name', header: 'Supplier', isSortable: true },
     { accessorKey: 'location', header: 'Location', isSortable: true },
     {
       accessorKey: 'status',
       header: 'Status',
       isSortable: true,
-      cell: (v: string) => <StatusBadge value={v} />,
+      cell: (v: string) => <StatusBadge status={v} />,
     },
   ], []);
 

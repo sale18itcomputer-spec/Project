@@ -27,6 +27,7 @@ import ErrorState from '../../common/ErrorState';
 import { IconButton } from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
 
 interface ContactDashboardProps {
   initialFilter?: string;
@@ -270,7 +271,7 @@ const ContactDashboard: React.FC<ContactDashboardProps> = ({ initialFilter }) =>
       isSortable: true,
       cell: (_, row) => {
         const displayValue = formatMixedCurrency(row.totalAmountUSD, row.totalAmountKHR);
-        if (displayValue === '$0') return <span className="text-muted-foreground/50 text-right block w-full">-</span>;
+        if (displayValue === '—') return <span className="text-muted-foreground/50 text-right block w-full">—</span>;
         return (
           <span className="text-sm font-medium text-foreground text-right block w-full">
             {displayValue}
@@ -282,14 +283,7 @@ const ContactDashboard: React.FC<ContactDashboardProps> = ({ initialFilter }) =>
       accessorKey: 'status',
       header: 'Status',
       isSortable: true,
-      cell: (value: 'Active' | 'Inactive') => {
-        const statusColor = value === 'Active' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-muted text-muted-foreground';
-        return (
-          <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full ${statusColor}`}>
-            {value}
-          </span>
-        );
-      },
+      cell: (value: string) => <StatusBadge status={value} />,
     },
   ], []);
 

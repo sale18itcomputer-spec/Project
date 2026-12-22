@@ -2318,7 +2318,7 @@ export default function AccountingDashboard() {
                                     className="h-8 px-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-brand-600 text-foreground w-34"
                                     title="From date"
                                 />
-                                <span className="text-xs text-muted-foreground">–</span>
+                                <span className="text-xs text-muted-foreground">—</span>
                                 <input
                                     type="date"
                                     value={jeDateTo}

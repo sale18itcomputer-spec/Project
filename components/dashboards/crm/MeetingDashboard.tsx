@@ -27,20 +27,8 @@ import ErrorState from '../../common/ErrorState';
 import { IconButton } from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
 
-const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
-  const statusColors: { [key: string]: string } = {
-    'Close': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-    'Open': 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
-    'Cancelled': 'bg-rose-500/15 text-rose-700 dark:text-rose-400',
-  };
-
-  return (
-    <span className={`inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full ${statusColors[status] || 'bg-muted text-muted-foreground'}`}>
-      {status}
-    </span>
-  );
-};
 
 const TypeBadge: React.FC<{ type: string }> = ({ type }) => {
   const typeColors: { [key: string]: string } = {
@@ -126,7 +114,7 @@ const MeetingDashboard: React.FC<MeetingDashboardProps> = ({ initialFilter }) =>
 
     if (debouncedSearch) {
       filtered = filtered.filter(item =>
-        ['Company Name', 'Participants', 'Responsible By', 'Remarks', 'Pipeline_ID'].some(key =>
+        ['Meeting ID', 'Company Name', 'Participants', 'Responsible By', 'Remarks', 'Pipeline_ID'].some(key =>
           String(item[key as keyof Meeting] ?? '').toLowerCase().includes(debouncedSearch.toLowerCase())
         )
       );
@@ -195,7 +183,7 @@ const MeetingDashboard: React.FC<MeetingDashboardProps> = ({ initialFilter }) =>
       isSortable: true,
       cell: (value: string) => {
         const date = parseDate(value);
-        return date ? formatDay(date) : <span className="text-muted-foreground/50 italic">N/A</span>;
+        return date ? formatDay(date) : <span className="text-muted-foreground/50 italic">—</span>;
       }
     },
     { accessorKey: 'Participants', header: 'Participants', isSortable: false, cell: (value: string) => <span className="text-foreground truncate block max-w-xs">{value}</span> },

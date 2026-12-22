@@ -71,7 +71,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         </div>
 
         {children && (
-            <div className="no-scrollbar flex w-full items-center gap-2 overflow-x-auto lg:w-auto lg:overflow-visible">
+            <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap">
                 {children}
             </div>
         )}

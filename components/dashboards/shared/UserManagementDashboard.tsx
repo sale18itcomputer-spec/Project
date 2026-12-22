@@ -22,6 +22,7 @@ import { useNavigation } from '../../../contexts/NavigationContext';
 import { getPresetForRole } from '../../../utils/permissions';
 import PermissionsEditor from '../../users/PermissionsEditor';
 import { getSupabaseBrowserClient } from '../../../utils/supabase/client';
+import { StatusBadge } from '../../ui/status-badge';
 
 /** The admin routes verify who is calling, so send the signed-in user's token. */
 const adminHeaders = async (): Promise<Record<string, string>> => {
@@ -32,19 +33,6 @@ const adminHeaders = async (): Promise<Record<string, string>> => {
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 
-const StatusBadge: React.FC<{ status?: string }> = ({ status }) => {
-  const isActive = status === 'Active';
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border ${
-      isActive
-        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-        : 'bg-muted text-muted-foreground border-border'
-    }`}>
-      <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${isActive ? 'bg-emerald-500' : 'bg-muted-foreground'}`} />
-      {status}
-    </span>
-  );
-};
 
 // ─── Role Badge ───────────────────────────────────────────────────────────────
 
@@ -380,10 +368,10 @@ const UserManagementDashboard: React.FC = () => {
                       <RoleBadge role={user.Role} />
                     </TableCell>
                     <TableCell className="px-3 sm:px-4 py-3 sm:py-4 font-medium text-muted-foreground text-xs sm:text-sm">
-                      {user.Email || '-'}
+                      {user.Email || '—'}
                     </TableCell>
                     <TableCell className="px-3 sm:px-4 py-3 sm:py-4">
-                      <StatusBadge status={user.Status} />
+                      <StatusBadge status={user.Status} dot size="sm" />
                     </TableCell>
                     <TableCell className="px-3 sm:px-4 py-3 sm:py-4">
                       {user.permissions ? (

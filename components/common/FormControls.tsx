@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useId } from 'react';
+import { formatPhone } from '../../utils/phone';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
 import { ScrollArea } from '../ui/scroll-area';
@@ -37,6 +38,17 @@ export const FormSection: React.FC<{ title?: string; children: React.ReactNode; 
 
 // Updated input with a cleaner, more professional look.
 // Features a light gray background, subtle borders, and an elegant focus state with a soft glow.
+/** A phone number that was typed or pasted is written the standard way on leaving the field. One nobody touched stays as it is. */
+const tidyPhone = (name: string, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void) => ({
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => { e.target.dataset.before = e.target.value; },
+    onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
+        const typed = e.target.value, value = formatPhone(typed);
+        if (typed === e.target.dataset.before || value === typed) return;
+        const target = { name, value, type: 'tel' };
+        onChange({ target, currentTarget: target } as unknown as React.ChangeEvent<HTMLInputElement>);
+    },
+});
+
 export const FormInput: React.FC<{ name: string; label: string; value: any; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; type?: string; required?: boolean; placeholder?: string; readOnly?: boolean; step?: string; list?: string; datalistOptions?: readonly string[]; actionButton?: React.ReactNode; }> =
     ({ name, label, value, onChange, type = 'text', required = false, placeholder, readOnly = false, step, list, datalistOptions, actionButton }) => (
         <div className="flex flex-col">
@@ -50,6 +62,7 @@ export const FormInput: React.FC<{ name: string; label: string; value: any; onCh
                 id={name}
                 value={value ?? ''}
                 onChange={onChange}
+                {...(type === 'tel' ? tidyPhone(name, onChange) : {})}
                 required={required}
                 placeholder={placeholder}
                 readOnly={readOnly}

@@ -225,31 +225,10 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
         else localStorage.setItem('limperial-pattern-override', p);
     }, []);
 
-    const [bgPreview, setBgPreview] = React.useState(false);
-
-    React.useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== 'Escape') return;
-            setBgPreview(prev => !prev);
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, []);
-
     return (
         <ThemeContext.Provider value={{ theme, isDark, setTheme, accent, setAccent, patternOverride, setPatternOverride }}>
             <ThemeBackground />
-            {bgPreview && (
-                <div
-                    className="fixed bottom-8 left-1/2 -translate-x-1/2 text-foreground/50 text-xs font-medium tracking-wide pointer-events-none select-none"
-                    style={{ zIndex: 9999999 }}
-                >
-                    Press Esc to exit preview
-                </div>
-            )}
-            <div className={`transition-opacity duration-500 ${bgPreview ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                {children}
-            </div>
+            {children}
         </ThemeContext.Provider>
     );
 }

@@ -24,29 +24,12 @@ import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
 
 const COLUMNS_VISIBILITY_KEY = 'limperial-inquiry-columns-visibility';
 
-const STATUS_STYLES: Record<string, string> = {
-  'Draft':       'bg-sky-500/10 text-sky-500',
-  'Pending':     'bg-amber-500/10 text-amber-500',
-  'In Progress': 'bg-blue-500/10 text-blue-500',
-  'Quoted':      'bg-emerald-500/10 text-emerald-500',
-  'Cancelled':   'bg-rose-500/10 text-rose-500',
-};
 
-const PRIORITY_STYLES: Record<string, string> = {
-  'Low':    'bg-muted-foreground/10 text-muted-foreground',
-  'Normal': 'bg-sky-500/10 text-sky-500',
-  'High':   'bg-amber-500/10 text-amber-500',
-  'Urgent': 'bg-rose-500/10 text-rose-500',
-};
 
-const StatusBadge: React.FC<{ value: string; styleMap: Record<string, string> }> = ({ value, styleMap }) => (
-  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${styleMap[value] ?? 'bg-muted text-muted-foreground'}`}>
-    {value}
-  </span>
-);
 
 const InquiryDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilter }) => {
   const { productInquiries, setProductInquiries, loading, error } = useData();
@@ -131,12 +114,12 @@ const InquiryDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilter 
     },
     {
       accessorKey: 'company_name',
-      header: 'Company',
+      header: 'Company Name',
       isSortable: true,
     },
     {
       accessorKey: 'contact_name',
-      header: 'Contact',
+      header: 'Contact Name',
       isSortable: true,
     },
     {
@@ -148,13 +131,13 @@ const InquiryDashboard: React.FC<{ initialFilter?: string }> = ({ initialFilter 
       accessorKey: 'priority',
       header: 'Priority',
       isSortable: true,
-      cell: (value: string) => <StatusBadge value={value} styleMap={PRIORITY_STYLES} />,
+      cell: (value: string) => <StatusBadge status={value} />,
     },
     {
       accessorKey: 'status',
       header: 'Status',
       isSortable: true,
-      cell: (value: string) => <StatusBadge value={value} styleMap={STATUS_STYLES} />,
+      cell: (value: string) => <StatusBadge status={value} />,
     },
     {
       accessorKey: 'remarks',

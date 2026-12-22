@@ -1675,7 +1675,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
                     onAction={() => {
                         if (successInfo.isWin) {
                             const wonQuote = quotations?.find(q => q['Quote No'] === successInfo.quoteNo);
-                            handleNavigation({ view: 'sale-orders', payload: wonQuote });
+                            handleNavigation({ view: 'sale-orders', action: 'create', payload: wonQuote });
                         } else {
                             setSuccessInfo(null);
                             onBack();

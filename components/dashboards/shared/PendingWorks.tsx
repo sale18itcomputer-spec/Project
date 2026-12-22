@@ -274,9 +274,9 @@ const PendingWorks: React.FC = () => {
     const handleItemClick = useCallback((item: PendingWorkItem) => {
         switch (item.type) {
             case 'quotation': handleNavigation({ view: 'quotations', action: 'view', id: item.id }); break;
-            case 'saleOrder': handleNavigation({ view: 'sale-orders', payload: { action: 'view', data: { 'SO No': item.id } } }); break;
+            case 'saleOrder': handleNavigation({ view: 'sale-orders', action: 'view', id: item.id }); break;
             case 'pipeline':  handleNavigation({ view: 'projects',    filter: item.id }); break;
-            case 'invoice':   handleNavigation({ view: 'invoices',  payload: { action: 'view', data: { 'Inv No': item.id } } }); break;
+            case 'invoice':   handleNavigation({ view: 'invoices',    action: 'view', id: item.id }); break;
             case 'meeting':   handleNavigation({ view: 'meetings',    filter: item.id }); break;
             default:          handleNavigation({ view: item.link as any });
         }

@@ -26,6 +26,7 @@ import ErrorState from '../../common/ErrorState';
 import { IconButton } from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { formatPhone } from '../../../utils/phone';
 
 const KANBAN_COLUMN_IDS = ['Call', 'Message', 'Email'] as const;
 
@@ -127,7 +128,7 @@ const ContactLogsDashboard: React.FC<ContactLogsDashboardProps> = ({ initialFilt
     },
     {
       accessorKey: 'Company Name',
-      header: 'Company',
+      header: 'Company Name',
       cell: (value: string) => (
         <button
           onClick={(e) => { e.stopPropagation(); handleNavigation({ view: 'companies', filter: value }); }}
@@ -139,7 +140,7 @@ const ContactLogsDashboard: React.FC<ContactLogsDashboardProps> = ({ initialFilt
     },
     {
       accessorKey: 'Contact Name',
-      header: 'Contact',
+      header: 'Contact Name',
       cell: (value: string) => (
         <button
           onClick={(e) => { e.stopPropagation(); handleNavigation({ view: 'contacts', filter: value }); }}
@@ -150,7 +151,7 @@ const ContactLogsDashboard: React.FC<ContactLogsDashboardProps> = ({ initialFilt
       ),
     },
     { accessorKey: 'Position', header: 'Position', isSortable: true },
-    { accessorKey: 'Phone Number', header: 'Phone Number', isSortable: true },
+    { accessorKey: 'Phone Number', header: 'Phone', isSortable: true, cell: (value: string) => formatPhone(value) },
     { accessorKey: 'Type', header: 'Type', isSortable: true },
     { accessorKey: 'Responsible By', header: 'Logged By', isSortable: true },
     {

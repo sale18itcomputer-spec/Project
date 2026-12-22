@@ -24,22 +24,11 @@ import StatusFilterBar from '../../common/StatusFilterBar';
 import IconButton from '../../ui/icon-button';
 import { Button } from '../../ui/button';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { StatusBadge } from '../../ui/status-badge';
 
 const COLUMNS_VISIBILITY_KEY = 'limperial-serial-number-columns-visibility';
 
-const STATUS_STYLES: Record<string, string> = {
-  'Active':      'bg-emerald-500/10 text-emerald-500',
-  'In Service':  'bg-blue-500/10 text-blue-500',
-  'Returned':    'bg-amber-500/10 text-amber-500',
-  'Written Off': 'bg-muted text-muted-foreground',
-  'Retired':     'bg-rose-500/10 text-rose-500',
-};
 
-const StatusBadge: React.FC<{ value: string }> = ({ value }) => (
-  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${STATUS_STYLES[value] ?? 'bg-muted text-muted-foreground'}`}>
-    {value}
-  </span>
-);
 
 const STOCK_STATUS_STYLES: Record<string, string> = {
   'In Stock': 'bg-emerald-500/10 text-emerald-500',
@@ -284,7 +273,7 @@ const SerialNumberDashboard: React.FC<{ initialFilter?: string }> = ({ initialFi
     },
     { accessorKey: 'brand', header: 'Brand', isSortable: true },
     { accessorKey: 'model_name', header: 'Model', isSortable: true },
-    { accessorKey: 'company_name', header: 'Company', isSortable: true },
+    { accessorKey: 'company_name', header: 'Company Name', isSortable: true },
     { accessorKey: 'so_no', header: 'SO No', isSortable: true },
     { accessorKey: 'warranty_start_date', header: 'Warranty Start', isSortable: true, cell: (v: string) => formatDisplayDate(v) },
     { accessorKey: 'warranty_end_date', header: 'Warranty End', isSortable: true, cell: (v: string) => formatDisplayDate(v) },
@@ -302,7 +291,7 @@ const SerialNumberDashboard: React.FC<{ initialFilter?: string }> = ({ initialFi
       accessorKey: 'status',
       header: 'Status',
       isSortable: true,
-      cell: (v: string) => <StatusBadge value={v} />,
+      cell: (v: string) => <StatusBadge status={v} />,
       editable: true,
       editType: 'select',
       editOptions: STATUS_FILTERS.slice(1),

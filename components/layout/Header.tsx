@@ -7,6 +7,7 @@ import { Menu, Bell, Search, LogOut, AlertTriangle, FileText, ShoppingCart, Brie
 import { useNotification } from "../../contexts/NotificationContext";
 import { Notification } from "../../types";
 import { useAuth } from "../../contexts/AuthContext";
+import { useNavigation } from "../../contexts/NavigationContext";
 import { transformToDirectImageUrl } from "../../utils/imageUrl";
 import { useConnectivity } from "../../contexts/ConnectivityContext";
 import { Button } from "../ui/button";
@@ -89,23 +90,10 @@ const Header: React.FC<HeaderProps> = ({ onMenuClick, isSidebarOpen, isMobile, i
     return url ? `${url}&t=${Date.now()}` : '';
   }, [currentUser]);
 
+  const { handleNavigation } = useNavigation();
   const handleNotificationClick = (notification: Notification) => {
     markAsRead(notification.id);
-    if (notification.link && typeof notification.link === 'object' && 'view' in notification.link) {
-      // Legacy link format - map view to path
-      const viewToPath: Record<string, string> = {
-        'dashboard': '/', 'projects': '/projects', 'companies': '/companies',
-        'contacts': '/contacts', 'contact-logs': '/contact-logs', 'site-surveys': '/site-surveys',
-        'meetings': '/meetings', 'quotations': '/quotations', 'sale-orders': '/sale-orders',
-        'pricelist': '/pricelist', 'b2b-pricelist': '/b2b-pricelist',
-        'users': '/users', 'vendors': '/vendors', 'vendor-pricelist': '/vendor-pricelist',
-        'purchase-orders': '/purchase-orders',
-      };
-      const view = (notification.link as any).view || 'dashboard';
-      router.push(viewToPath[view] || '/');
-    } else if (typeof notification.link === 'string') {
-      router.push(notification.link);
-    }
+    handleNavigation(notification.link);
   };
 
   // Breadcrumb and mobile title both read lib/routes.ts. They used to keep

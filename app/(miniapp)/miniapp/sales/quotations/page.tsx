@@ -18,7 +18,7 @@ const STATUS_COLORS = {
 };
 
 function Content() {
-    const { quotations, fetchModule, loading } = useData();
+    const { quotations, fetchModule, refetchModule, loading } = useData();
     const { handleNavigation } = useNavigation();
 
     useEffect(() => { fetchModule('Quotations'); }, [fetchModule]);
@@ -56,9 +56,9 @@ function Content() {
                 emptyMessage="No quotations found"
                 onSelect={item => {
                     haptic('medium');
-                    handleNavigation({ view: 'quotations', action: 'view', payload: { action: 'view', data: item } });
+                    handleNavigation({ view: 'quotations', action: 'view', payload: { action: 'view', data: quotations?.find(q => q['Quote No'] === item['Quote No']) } });
                 }}
-                onRefresh={() => fetchModule('Quotations')}
+                onRefresh={() => refetchModule('Quotations')}
             />
             {/* FAB */}
             <button
