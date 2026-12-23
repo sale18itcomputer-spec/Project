@@ -218,6 +218,7 @@ export default function MobileDeliveryOrderForm({ onBack, existingDO, initialDat
                 title={existingDO ? `Edit ${doc['DO No'] || ''}` : 'New Delivery Order'}
                 subtitle={doc['Company Name'] || 'No company selected'}
                 onBack={onBack}
+                unsaved={[doc, items]}
                 onSave={handleSave}
                 isSaving={isSaving}
             />

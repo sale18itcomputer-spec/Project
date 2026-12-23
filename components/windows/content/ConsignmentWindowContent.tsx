@@ -6,6 +6,7 @@ import { createConsignment } from '@/services/consignmentApi';
 import { Consignment, ConsignmentItem } from '@/types';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 
 const VOUCHER_STATUSES = ['Open', 'Closed'] as const;
 const ITEM_STATUSES = ['Received', 'Transferred Back', 'Sold', 'Damaged'] as const;
@@ -43,7 +44,7 @@ function FieldInput({ label, value, onChange, type = 'text', placeholder = '', r
 
 const ConsignmentWindowContent: React.FC<ConsignmentWindowContentProps> = ({ windowId, onCreated }) => {
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const [saving, setSaving] = useState(false);
     const [header, setHeader] = useState<Partial<Consignment>>({
@@ -51,6 +52,7 @@ const ConsignmentWindowContent: React.FC<ConsignmentWindowContentProps> = ({ win
         status: 'Open', received_by: '', received_date: TODAY, notes: '',
     });
     const [items, setItems] = useState<Partial<ConsignmentItem>[]>([emptyItem()]);
+    useUnsavedWork([header, items]);
 
     const addItem = () => setItems(prev => [...prev, emptyItem()]);
     const removeItem = (idx: number) => setItems(prev => prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev);
@@ -102,7 +104,7 @@ const ConsignmentWindowContent: React.FC<ConsignmentWindowContentProps> = ({ win
     useEffect(() => {
         const footer = (
             <div className="flex justify-end gap-3 w-full">
-                <button type="button" onClick={() => closeWindow(windowId)} className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-accent/60 transition-colors">
+                <button type="button" onClick={() => requestClose(windowId)} className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-accent/60 transition-colors">
                     Cancel
                 </button>
                 <button type="submit" form={`consignment-form-${windowId}`} disabled={saving} className="px-4 py-2 text-sm rounded-lg bg-primary hover:brightness-110 text-primary-foreground font-medium transition-colors disabled:opacity-60 flex items-center gap-2">

@@ -195,6 +195,8 @@ export default function MobilePurchaseOrderForm({ onBack, existingPO, initialDat
                 title={existingPO ? `Edit ${doc.po_number || ''}` : 'New Purchase Order'}
                 subtitle={doc.vendor_name || 'No vendor selected'}
                 onBack={onBack}
+                unsaved={[doc, items]}
+                ready={itemsReady}
                 onSave={handleSave}
                 isSaving={isSaving}
             />

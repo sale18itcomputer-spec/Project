@@ -6,6 +6,7 @@ import { useData } from '@/contexts/DataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { supabase } from '@/lib/supabase';
 import { FormSection, FormInput, FormTextarea } from '@/components/common/FormControls';
 import SearchableSelect from '@/components/common/SearchableSelect';
@@ -30,9 +31,10 @@ const SerialNumberWindowContent: React.FC<SerialNumberWindowContentProps> = ({
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const { serialNumbers, setSerialNumbers, companies, contacts, invoices, pricelist, fetchModule } = useData();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const [formData, setFormData] = useState<Partial<SerialNumber>>({});
+    useUnsavedWork(formData);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
 
@@ -141,8 +143,8 @@ const SerialNumberWindowContent: React.FC<SerialNumberWindowContentProps> = ({
     }, []);
 
     const handleCancelClick = useCallback(() => {
-        closeWindow(windowId);
-    }, [windowId, closeWindow]);
+        requestClose(windowId);
+    }, [windowId, requestClose]);
 
     const handleSave = useCallback(async (e?: React.FormEvent) => {
         if (e) e.preventDefault();

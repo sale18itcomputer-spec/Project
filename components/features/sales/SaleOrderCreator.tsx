@@ -25,7 +25,9 @@ import SearchableSelect from "../../common/SearchableSelect";
 import { ScrollArea } from "../../ui/scroll-area";
 import { useColumnWidths } from "../../../hooks/useColumnWidths";
 import { ColumnWidthPopover } from "./ColumnWidthPopover";
-import { readFormDraft, useFormDraft } from "../../../hooks/useFormDraft";
+import { readFormDraft } from "../../../hooks/useFormDraft";
+import { useUnsavedWork } from "../../../hooks/useUnsavedWork";
+import UnsavedBadge from "../../common/UnsavedBadge";
 import { openQuotationTab } from "../../../lib/quotationTab";
 import type { BuildComponent } from "./invoice/types";
 import { carryTaxType } from "../../../lib/docTaxType";
@@ -306,9 +308,6 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
     const draftKey = existingSaleOrder ? `so-edit-${existingSaleOrder['SO No']}` : 'so-new';
     const draft = useRef(readFormDraft<{ saleOrder: Partial<SaleOrder & { [key: string]: any }>; items: LineItem[]; selectedSoftware: string[] }>(draftKey)).current;
     const hasDraft = useRef(!!draft);
-    const submitted = useRef(false);
-    const [hasDraftState, setHasDraftState] = useState(!!draft);
-    const { save: saveDraft, clear: clearDraft } = useFormDraft(draftKey);
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [successInfo, setSuccessInfo] = useState<{ soNo: string } | null>(null);
@@ -355,6 +354,7 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
     }, [saleOrders]);
 
     const [saleOrder, setSaleOrder] = useState<Partial<SaleOrder & { [key: string]: any }>>(() => draft?.saleOrder ?? {});
+    const { dirty, markSaved } = useUnsavedWork([saleOrder, items], { startsUnsaved: !existingSaleOrder && hasLineItemContent(items), ready: !itemsLoading, ignore: existingSaleOrder ? undefined : 'SO No' });
 
     const fetchQuoteItems = React.useCallback(async (quoteId: string) => {
         setItemsLoading(true);
@@ -521,13 +521,6 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
     useEffect(() => {
         setSaleOrder(prev => ({ ...prev, 'Install Software': selectedSoftware.join(', ') }));
     }, [selectedSoftware]);
-
-    useEffect(() => {
-        if (!saleOrder['SO No']) return;
-        if (submitted.current) return;
-        saveDraft({ saleOrder, items, selectedSoftware });
-        setHasDraftState(true);
-    }, [saleOrder, items, selectedSoftware, saveDraft]);
 
     useEffect(() => {
         if (hasDraft.current) return;
@@ -754,9 +747,7 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
         refetchModule('Sale Orders');
         // The lines stay on the row in the list, or reopening it would show those of the quotation.
         setSaleOrders(current => current?.some(so => so['SO No'] === soNo) ? current.map(so => so['SO No'] === soNo ? order : so) : [order, ...(current ?? [])]);
-        submitted.current = true;
-        clearDraft();
-        setHasDraftState(false);
+        markSaved();
         return order;
     };
 
@@ -924,22 +915,7 @@ const SaleOrderCreator: React.FC<SaleOrderCreatorProps> = ({ onBack, existingSal
                 onSave={handleSave}
                 isSubmitting={isSubmitting}
                 rightActions={headerRight}
-                draftBadge={hasDraftState ? (
-                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-0.5 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        Unsaved draft
-                        <button
-                            type="button"
-                            title="Discard draft and reload"
-                            className="ml-0.5 text-amber-500/70 hover:text-rose-500 transition-colors leading-none"
-                            onClick={() => {
-                                clearDraft();
-                                setHasDraftState(false);
-                                hasDraft.current = false;
-                            }}
-                        >✕</button>
-                    </span>
-                ) : undefined}
+                draftBadge={dirty ? <UnsavedBadge /> : undefined}
             >
                 <div className="h-full flex overflow-hidden">
                     {/* PDF Preview — left side */}

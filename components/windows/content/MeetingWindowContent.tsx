@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { formatToSheetDate, formatToInputDate } from '@/utils/time';
 import { Check, Trash2, Loader2 } from 'lucide-react';
 import ConfirmationModal from '@/components/modals/ConfirmationModal';
@@ -34,9 +35,10 @@ const MeetingWindowContent: React.FC<MeetingWindowContentProps> = ({
     const { currentUser } = useAuth();
     const { companies, projects, meetings, setMeetings } = useData();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const [formData, setFormData] = useState<Partial<Meeting>>({});
+    useUnsavedWork(formData);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [isNewCompanyModalOpen, setIsNewCompanyModalOpen] = useState(false);
@@ -133,7 +135,7 @@ const MeetingWindowContent: React.FC<MeetingWindowContentProps> = ({
                     <Trash2 size={16} /> Delete
                 </button>
                 <div className="flex items-center gap-3">
-                    <button type="button" onClick={() => closeWindow(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
+                    <button type="button" onClick={() => requestClose(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
                     <button type="submit" form={`meeting-window-form-${windowId}`} disabled={isSubmitting} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-md flex items-center text-sm disabled:opacity-50">
                         {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Check className="w-4 h-4 mr-1.5" />}
                         Save Changes
@@ -142,7 +144,7 @@ const MeetingWindowContent: React.FC<MeetingWindowContentProps> = ({
             </div>
         ) : (
             <div className="flex justify-end gap-3 w-full">
-                <button type="button" onClick={() => closeWindow(windowId)} className="bg-card hover:bg-muted text-foreground font-semibold py-2 px-4 rounded-md border border-border transition text-sm">Cancel</button>
+                <button type="button" onClick={() => requestClose(windowId)} className="bg-card hover:bg-muted text-foreground font-semibold py-2 px-4 rounded-md border border-border transition text-sm">Cancel</button>
                 <button type="submit" form={`meeting-window-form-${windowId}`} disabled={isSubmitting} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-md flex items-center text-sm disabled:opacity-50">
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Check className="w-4 h-4 mr-1.5" />}
                     Save Meeting

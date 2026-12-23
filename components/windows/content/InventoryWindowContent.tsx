@@ -5,6 +5,7 @@ import { InventoryItem } from '../../../types';
 import { useData } from '../../../contexts/DataContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useWindowManager } from '../../../contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { supabase } from '../../../lib/supabase';
 import { syncInventorySerialToPurchaseOrder } from '../../../services/inventoryApi';
 import { FormSection, FormInput, FormSelect, FormTextarea, FormDisplay } from '../../common/FormControls';
@@ -27,11 +28,12 @@ interface InventoryWindowContentProps {
 const InventoryWindowContent: React.FC<InventoryWindowContentProps> = ({ windowId, itemId }) => {
     const { inventoryItems, setInventoryItems, pricelist } = useData();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const item = inventoryItems?.find(i => i.id === itemId) ?? null;
 
     const [formData, setFormData] = useState<Partial<InventoryItem>>(item ?? {});
+    useUnsavedWork(formData);
     const [saving, setSaving] = useState(false);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -87,7 +89,7 @@ const InventoryWindowContent: React.FC<InventoryWindowContentProps> = ({ windowI
         const title = `Editing: ${formData.model_name || formData.code || 'Inventory Item'}`;
         const footer = (
             <div className="flex justify-end gap-3 w-full">
-                <button type="button" onClick={() => closeWindow(windowId)} className="py-2 px-4 border border-border rounded-lg hover:bg-muted transition">Cancel</button>
+                <button type="button" onClick={() => requestClose(windowId)} className="py-2 px-4 border border-border rounded-lg hover:bg-muted transition">Cancel</button>
                 <button type="submit" form={`edit-inventory-form-${windowId}`} disabled={saving} className="bg-primary hover:brightness-110 text-primary-foreground py-2 px-4 rounded-lg flex items-center gap-2 disabled:opacity-50">
                     <Check size={20} /> {saving ? 'Saving…' : 'Save'}
                 </button>

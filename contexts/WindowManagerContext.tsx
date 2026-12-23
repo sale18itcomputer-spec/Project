@@ -2,6 +2,8 @@
 
 import React, { createContext, useContext, useState, useRef, useCallback, ReactNode } from 'react';
 import { Z } from '../lib/zIndex';
+import { isUnsaved, setUnsaved } from '../lib/unsavedWork';
+import ConfirmationModal from '../components/modals/ConfirmationModal';
 
 export type SnapZone = 'left' | 'right' | 'maximize' | null;
 
@@ -63,7 +65,10 @@ interface WindowManagerContextValue {
     windows: ManagedWindow[];
     ghosts: GhostAnimation[];
     openWindow: (input: OpenWindowInput) => void;
+    /** Closes at once: for after a save or a delete. */
     closeWindow: (id: string) => void;
+    /** Closes, but asks first when the form in it has work that is not saved: for Close, Cancel and Back. */
+    requestClose: (id: string, onClosed?: () => void) => void;
     removeWindow: (id: string) => void;
     updateWindow: (id: string, patch: ManagedWindowPatch) => void;
     minimizeWindow: (id: string, fromRect: WindowRect) => void;
@@ -175,8 +180,16 @@ export const WindowManagerProvider: React.FC<{ children: ReactNode }> = ({ child
     // Marks the window for its exit (fade/scale-out) animation; the frame removes
     // itself from state via removeWindow once that animation finishes.
     const closeWindow = useCallback((id: string) => {
+        setUnsaved(id, false);
         setWindows(prev => prev.map(w => w.id === id ? { ...w, isClosing: true } : w));
     }, []);
+
+    const [asking, setAsking] = useState<{ id: string; onClosed?: () => void } | null>(null);
+    const requestClose = useCallback((id: string, onClosed?: () => void) => {
+        if (isUnsaved(id)) { setAsking({ id, onClosed }); return; }
+        closeWindow(id);
+        onClosed?.();
+    }, [closeWindow]);
 
     const removeWindow = useCallback((id: string) => {
         setWindows(prev => prev.filter(w => w.id !== id));
@@ -236,12 +249,28 @@ export const WindowManagerProvider: React.FC<{ children: ReactNode }> = ({ child
     }, [raise]);
 
     const value: WindowManagerContextValue = {
-        windows, ghosts, openWindow, closeWindow, removeWindow, updateWindow, minimizeWindow, restoreWindow, reportGhostTarget, removeGhost, focusWindow,
+        windows, ghosts, openWindow, closeWindow, requestClose, removeWindow, updateWindow, minimizeWindow, restoreWindow, reportGhostTarget, removeGhost, focusWindow,
     };
 
     return (
         <WindowManagerContext.Provider value={value}>
             {children}
+            <ConfirmationModal
+                isOpen={!!asking}
+                onClose={() => setAsking(null)}
+                onConfirm={() => {
+                    if (!asking) return;
+                    closeWindow(asking.id);
+                    asking.onClosed?.();
+                    setAsking(null);
+                }}
+                title="Close without saving?"
+                confirmText="Close without saving"
+                cancelText="Keep editing"
+                variant="warning"
+            >
+                {windows.find(w => w.id === asking?.id)?.title || 'This form'} has work that is not saved. If you close it now, that work is lost.
+            </ConfirmationModal>
         </WindowManagerContext.Provider>
     );
 };
@@ -251,6 +280,7 @@ const NOOP_CONTEXT: WindowManagerContextValue = {
     ghosts: [],
     openWindow: () => {},
     closeWindow: () => {},
+    requestClose: () => {},
     removeWindow: () => {},
     updateWindow: () => {},
     minimizeWindow: () => {},

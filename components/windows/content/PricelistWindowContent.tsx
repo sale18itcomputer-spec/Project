@@ -7,6 +7,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useB2B } from '../../../contexts/B2BContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useWindowManager } from '../../../contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { createRecord, updateRecord, deleteRecord } from '../../../services/api';
 import { FormSection, FormInput, FormTextarea, FormSelect, FormDisplay } from '../../common/FormControls';
 import ConfirmationModal from '../../modals/ConfirmationModal';
@@ -26,7 +27,7 @@ const PricelistWindowContent: React.FC<PricelistWindowContentProps> = ({ windowI
     const { currentUser } = useAuth();
     const { isB2B } = useB2B();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const isEditMode = !!itemCode;
     const item = itemCode ? (pricelist?.find(i => i.Code === itemCode) ?? null) : null;
@@ -43,6 +44,7 @@ const PricelistWindowContent: React.FC<PricelistWindowContentProps> = ({ windowI
     const [formData, setFormData] = useState<Partial<PricelistItem>>(() =>
         isEditMode ? (item ?? {}) : { Status: '', Currency: 'USD', 'Dealer Price': '' }
     );
+    useUnsavedWork(formData);
     const [isReadOnly, setIsReadOnly] = useState(isEditMode ? initialReadOnly : false);
     const [saving, setSaving] = useState(false);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -57,9 +59,9 @@ const PricelistWindowContent: React.FC<PricelistWindowContentProps> = ({ windowI
             setFormData(item ?? {});
             setIsReadOnly(true);
         } else {
-            closeWindow(windowId);
+            requestClose(windowId);
         }
-    }, [isEditMode, item, windowId, closeWindow]);
+    }, [isEditMode, item, windowId, requestClose]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -139,7 +141,7 @@ const PricelistWindowContent: React.FC<PricelistWindowContentProps> = ({ windowI
                     <Trash2 size={16} /> Delete
                 </button>
                 <div className="flex gap-3">
-                    <button type="button" onClick={() => closeWindow(windowId)} className="py-2 px-4 border border-border rounded-lg hover:bg-muted transition">Close</button>
+                    <button type="button" onClick={() => requestClose(windowId)} className="py-2 px-4 border border-border rounded-lg hover:bg-muted transition">Close</button>
                     <button
                         type="button"
                         onClick={() => setIsReadOnly(false)}

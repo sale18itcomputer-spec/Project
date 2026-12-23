@@ -259,6 +259,7 @@ export default function MobileReceiptForm({ onBack, existingReceipt, initialData
                 title={existingReceipt ? `Edit ${doc['RV No'] || ''}` : 'New Receipt'}
                 subtitle={doc['Company Name'] || 'No company selected'}
                 onBack={onBack}
+                unsaved={[doc, items]}
                 onSave={handleSave}
                 isSaving={isSaving}
             />

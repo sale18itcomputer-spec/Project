@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { UnsavedScopeContext, useUnsavedScope } from '@/hooks/useUnsavedWork';
 
 interface Props {
     windowId: string;
@@ -16,6 +17,7 @@ interface Props {
  */
 export default function StandaloneWindowAdapter({ windowId, children }: Props) {
     const { openWindow, windows } = useWindowManager();
+    const { scope, handlers } = useUnsavedScope(windowId);
 
     useEffect(() => {
         openWindow({ id: windowId, title: '', content: null, headless: true,
@@ -31,8 +33,8 @@ export default function StandaloneWindowAdapter({ windowId, children }: Props) {
 
     return (
         <div className="h-screen flex flex-col bg-background">
-            <div className="flex-1 min-h-0 overflow-y-auto">
-                {children}
+            <div {...handlers} className="flex-1 min-h-0 overflow-y-auto">
+                <UnsavedScopeContext.Provider value={scope}>{children}</UnsavedScopeContext.Provider>
             </div>
             {win?.footer && (
                 <div className="flex-shrink-0 border-t border-border bg-card/80 backdrop-blur-sm px-6 py-4">

@@ -13,6 +13,7 @@ import { useB2B } from '@/contexts/B2BContext';
 import { generateCustomerStatement } from '@/utils/statement';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { useNavigation } from '@/contexts/NavigationContext';
 import { formatToSheetDate, formatToInputDate, formatDisplayDate } from '@/utils/time';
 import { Check, Trash2, Loader2, X, ExternalLink, FileText } from 'lucide-react';
@@ -39,12 +40,13 @@ const CompanyWindowContent: React.FC<CompanyWindowContentProps> = ({ windowId, c
     const { invoices, receipts, fetchModule } = useData();
     const { isB2B } = useB2B();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
     const { handleNavigation } = useNavigation();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isGeneratingStatement, setIsGeneratingStatement] = useState(false);
 
     const [formData, setFormData] = useState<Partial<Company>>({});
+    useUnsavedWork(formData);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -207,7 +209,7 @@ const CompanyWindowContent: React.FC<CompanyWindowContentProps> = ({ windowId, c
                             {isGeneratingStatement ? <Loader2 size={15} className="animate-spin" /> : <FileText size={15} />} Statement
                         </button>
                     )}
-                    <button type="button" onClick={() => closeWindow(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">
+                    <button type="button" onClick={() => requestClose(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">
                         {isEditMode ? 'Close' : 'Cancel'}
                     </button>
                     <button type="submit" form={`company-window-form-${windowId}`} disabled={isSubmitting} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-md flex items-center text-sm disabled:opacity-50">

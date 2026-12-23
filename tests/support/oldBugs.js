@@ -148,4 +148,12 @@ exports.oldBugs = [
       now: "isCommercialDoc(t) ? COMMERCIAL : isVatDoc(t)", before: 'isVatDoc(t)' },
     { name: 'deposit link dropped before the screen', file: 'schemas.ts',
       now: "  'deposit_finalized_by',\n", before: '' },
+    { name: 'PDF of an invoice nobody saved', file: 'components/features/sales/invoice/InvoiceCreator.tsx',
+      now: 'if (notSaved) { setAskSave(true); return; }', before: '' },
+    { name: 'form closes with unsaved work', file: 'components/windows/ManagedWindowFrame.tsx',
+      now: 'requestClose(win.id, win.onClose)', before: 'closeWindow(win.id)' },
+    { name: 'phone form leaves with unsaved work', file: 'components/common/useLeaveConfirm.tsx',
+      now: 'if (dirty) setAsking(true); else onLeave();', before: 'onLeave();' },
+    { name: 'untouched form asks about unsaved work', file: 'lib/unsavedWork.ts',
+      now: "typeof v === 'number' ? String(v) : v", before: 'v' },
 ];

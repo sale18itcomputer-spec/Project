@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { formatToSheetDate, formatToInputDate } from '@/utils/time';
 import { Trash2, Check, Loader2, Plus, X } from 'lucide-react';
 import ConfirmationModal from '@/components/modals/ConfirmationModal';
@@ -39,12 +40,13 @@ const SiteSurveyWindowContent: React.FC<SiteSurveyWindowContentProps> = ({
     const { currentUser } = useAuth();
     const { siteSurveys, setSiteSurveys } = useData();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const [formData, setFormData] = useState<Partial<SiteSurveyLog>>({});
     const [prospects, setProspects] = useState<ProspectDraft[]>([]);
     const [newName, setNewName] = useState('');
     const [isLoaded, setIsLoaded] = useState(false);
+    useUnsavedWork([formData, prospects, newName], { ready: !siteId || isLoaded });
     const [loadError, setLoadError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -200,7 +202,7 @@ const SiteSurveyWindowContent: React.FC<SiteSurveyWindowContentProps> = ({
                     <Trash2 size={16} /> Delete
                 </button>
                 <div className="flex items-center gap-3">
-                    <button type="button" onClick={() => closeWindow(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
+                    <button type="button" onClick={() => requestClose(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
                     <button type="submit" form={`site-survey-window-form-${windowId}`} disabled={isSubmitting || !isLoaded} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-md flex items-center text-sm disabled:opacity-50">
                         {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Check className="w-4 h-4 mr-1.5" />}
                         Save Changes
@@ -209,7 +211,7 @@ const SiteSurveyWindowContent: React.FC<SiteSurveyWindowContentProps> = ({
             </div>
         ) : (
             <div className="flex justify-end gap-3 w-full">
-                <button type="button" onClick={() => closeWindow(windowId)} className="bg-card hover:bg-muted text-foreground font-semibold py-2 px-4 rounded-md border border-border transition text-sm">Cancel</button>
+                <button type="button" onClick={() => requestClose(windowId)} className="bg-card hover:bg-muted text-foreground font-semibold py-2 px-4 rounded-md border border-border transition text-sm">Cancel</button>
                 <button type="submit" form={`site-survey-window-form-${windowId}`} disabled={isSubmitting || !isLoaded} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-md flex items-center text-sm disabled:opacity-50">
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Check className="w-4 h-4 mr-1.5" />}
                     Save Survey

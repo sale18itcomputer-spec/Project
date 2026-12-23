@@ -6,6 +6,7 @@ import { useData } from '@/contexts/DataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { generatePartNo } from '@/services/api';
 import { supabase } from '@/lib/supabase';
 import { FormSection, FormInput, FormTextarea } from '@/components/common/FormControls';
@@ -27,9 +28,10 @@ const SparePartWindowContent: React.FC<SparePartWindowContentProps> = ({ windowI
     const { currentUser } = useAuth();
     const { addToast } = useToast();
     const { spareParts, setSpareParts } = useData();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const [formData, setFormData] = useState<Partial<SparePart>>({});
+    useUnsavedWork(formData, { ignore: 'part_no' });
     const [isReadOnly, setIsReadOnly] = useState(initialReadOnly);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -70,9 +72,9 @@ const SparePartWindowContent: React.FC<SparePartWindowContentProps> = ({ windowI
             setFormData(existingPart);
             setIsReadOnly(true);
         } else {
-            closeWindow(windowId);
+            requestClose(windowId);
         }
-    }, [isEditMode, existingPart, windowId, closeWindow]);
+    }, [isEditMode, existingPart, windowId, requestClose]);
 
     const handleSave = useCallback(async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
@@ -124,7 +126,7 @@ const SparePartWindowContent: React.FC<SparePartWindowContentProps> = ({ windowI
                     <Trash2 size={16} /> Delete
                 </button>
                 <div className="flex gap-3">
-                    <button type="button" onClick={() => closeWindow(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
+                    <button type="button" onClick={() => requestClose(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
                     <button type="button" onClick={() => setIsReadOnly(false)} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-lg flex items-center gap-2 text-sm">
                         <Pencil size={16} /> Edit
                     </button>

@@ -9,6 +9,8 @@ import {
 import { haptic } from '@/lib/miniapp/telegramShare';
 import type { PricelistItem } from '@/types';
 import { Z } from '../../../lib/zIndex';
+import { useUnsavedWork } from '../../../hooks/useUnsavedWork';
+import { useLeaveConfirm } from '../../common/useLeaveConfirm';
 import { useSearchSelect } from '../../../hooks/useSearchSelect';
 
 // ─── Header ───────────────────────────────────────────────────────────────────
@@ -20,6 +22,8 @@ export function MobileFormHeader({
     isSaving,
     saveLabel = 'Save',
     accentColor = 'hsl(var(--primary))',
+    unsaved,
+    ready = true,
 }: {
     title: string;
     subtitle?: string;
@@ -28,7 +32,13 @@ export function MobileFormHeader({
     isSaving: boolean;
     saveLabel?: string;
     accentColor?: string;
+    /** The form's contents: Back asks first when they changed. */
+    unsaved: unknown;
+    /** False while the record is still loading. */
+    ready?: boolean;
 }) {
+    const { dirty } = useUnsavedWork(unsaved, { ready });
+    const { leave, dialog } = useLeaveConfirm(dirty, onBack);
     return (
         <header
             className="flex-shrink-0 flex items-center gap-2 px-2 z-50 sticky top-0"
@@ -41,7 +51,7 @@ export function MobileFormHeader({
             }}
         >
             <button
-                onClick={() => { haptic('light'); onBack(); }}
+                onClick={() => { haptic('light'); leave(); }}
                 className="flex items-center justify-center w-10 h-10 rounded-xl flex-shrink-0 active:opacity-60"
                 style={{ color: accentColor }}
             >
@@ -59,6 +69,7 @@ export function MobileFormHeader({
             >
                 {isSaving ? <Loader2 size={14} className="animate-spin" /> : saveLabel}
             </button>
+            {dialog}
         </header>
     );
 }

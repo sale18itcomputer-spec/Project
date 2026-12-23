@@ -24,7 +24,9 @@ import { useToast } from '../../../contexts/ToastContext';
 import { generatePDF } from '@/lib/pdfClient';
 import { useColumnWidths } from '@/hooks/useColumnWidths';
 import { ColumnWidthPopover } from './ColumnWidthPopover';
-import { readFormDraft, useFormDraft } from '../../../hooks/useFormDraft';
+import { readFormDraft } from '../../../hooks/useFormDraft';
+import { useUnsavedWork } from "../../../hooks/useUnsavedWork";
+import UnsavedBadge from "../../common/UnsavedBadge";
 import { findSerialProblem, parseSerials, type SerialLine } from '@/utils/serials';
 import { invoiceAlreadyMovedStock } from '@/utils/docRules';
 import { paymentTermOptions } from '@/utils/standardLists';
@@ -79,14 +81,12 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
     const draftKey = existingDO ? `do-edit-${existingDO['DO No']}` : 'do-new';
     const draft = useRef(readFormDraft<{ doc: Partial<DeliveryOrder & { 'Tin No'?: string }>; items: LineItem[] }>(draftKey)).current;
     const hasDraft = useRef(!!draft);
-    const submitted = useRef(false);
-    const [hasDraftState, setHasDraftState] = useState(!!draft);
-    const { save: saveDraft, clear: clearDraft } = useFormDraft(draftKey);
 
     const [items, setItems] = useState<LineItem[]>(() => draft?.items ?? [
         { id: `item-${Date.now()}`, no: 1, itemCode: '', modelName: '', description: '', qty: 1 }
     ]);
     const [doc, setDoc] = useState<Partial<DeliveryOrder & { 'Tin No'?: string }>>(() => draft?.doc ?? {});
+    const { dirty, markSaved } = useUnsavedWork([doc, items], { startsUnsaved: !existingDO && hasLineItemContent(items), ignore: existingDO ? undefined : 'DO No' });
 
     // ── Auto-generate DO No ───────────────────────────────────────────────────
     const nextDONo = useMemo(() => {
@@ -168,13 +168,6 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
         } catch { /* keep default */ }
      
     }, []);
-
-    useEffect(() => {
-        if (!doc['DO No']) return;
-        if (submitted.current) return;
-        saveDraft({ doc, items });
-        setHasDraftState(true);
-    }, [doc, items, saveDraft]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -523,9 +516,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
 
             refetchModule('Delivery Orders');
             if (syncedSerials) refetchModule('Serial Numbers');
-            submitted.current = true;
-            clearDraft();
-            setHasDraftState(false);
+            markSaved();
             setSuccessInfo({ doNo: doc['DO No']! });
         } catch (err: any) {
             addToast(friendlyDbError(err, 'DO number') || 'Failed to save Delivery Order', 'error');
@@ -653,12 +644,7 @@ const DeliveryOrderCreator: React.FC<Props> = ({ onBack, existingDO, initialData
                 onSave={handleSave}
                 isSubmitting={isSubmitting}
                 rightActions={headerRight}
-                draftBadge={hasDraftState ? (
-                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-0.5 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        Unsaved draft
-                    </span>
-                ) : undefined}
+                draftBadge={dirty ? <UnsavedBadge /> : undefined}
             >
                 <div className="h-full flex overflow-hidden">
                     {/* PDF Preview */}

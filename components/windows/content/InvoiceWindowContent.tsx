@@ -22,7 +22,7 @@ const InvoiceWindowContent: React.FC<InvoiceWindowContentProps> = ({
     invNo,
     initialData,
 }) => {
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { requestClose, updateWindow } = useWindowManager();
     const { invoices } = useData();
 
     const existingInvoice = useMemo(
@@ -38,7 +38,7 @@ const InvoiceWindowContent: React.FC<InvoiceWindowContentProps> = ({
 
     return (
         <InvoiceCreator
-            onBack={() => closeWindow(windowId)}
+            onBack={() => requestClose(windowId)}
             existingInvoice={existingInvoice}
             initialData={initialData}
         />

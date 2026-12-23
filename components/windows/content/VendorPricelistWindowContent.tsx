@@ -6,6 +6,7 @@ import { useData } from '../../../contexts/DataContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useWindowManager } from '../../../contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { insertRecord, updateRecord, deleteRecord } from '../../../services/b2bDb';
 import { FormSection, FormInput, FormTextarea, FormDisplay } from '../../common/FormControls';
@@ -23,7 +24,7 @@ const VendorPricelistWindowContent: React.FC<VendorPricelistWindowContentProps> 
     const { vendorPricelist, vendors, refetchData, pricelist } = useData();
     const { currentUser } = useAuth();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
     const { showField } = usePermissions();
 
     const canSeeVendorPricing = showField('showVendorPricing');
@@ -36,6 +37,7 @@ const VendorPricelistWindowContent: React.FC<VendorPricelistWindowContentProps> 
     const [formData, setFormData] = useState<Partial<VendorPricelistItem>>(() =>
         isEditMode ? (item ?? {}) : { status: '' as VendorPricelistItem['status'], currency: 'USD', created_by: currentUser?.Name || '' }
     );
+    useUnsavedWork(formData);
     const [isReadOnly, setIsReadOnly] = useState(isEditMode ? initialReadOnly : false);
     const [saving, setSaving] = useState(false);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -51,9 +53,9 @@ const VendorPricelistWindowContent: React.FC<VendorPricelistWindowContentProps> 
             setFormData(item ?? {});
             setIsReadOnly(true);
         } else {
-            closeWindow(windowId);
+            requestClose(windowId);
         }
-    }, [isEditMode, item, windowId, closeWindow]);
+    }, [isEditMode, item, windowId, requestClose]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -121,7 +123,7 @@ const VendorPricelistWindowContent: React.FC<VendorPricelistWindowContentProps> 
                     <Trash2 size={16} /> Delete
                 </button>
                 <div className="flex gap-3">
-                    <button type="button" onClick={() => closeWindow(windowId)} className="py-2 px-4 border border-border rounded-lg hover:bg-muted transition">Close</button>
+                    <button type="button" onClick={() => requestClose(windowId)} className="py-2 px-4 border border-border rounded-lg hover:bg-muted transition">Close</button>
                     <button
                         type="button"
                         onClick={() => setIsReadOnly(false)}

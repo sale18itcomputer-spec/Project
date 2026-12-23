@@ -214,6 +214,7 @@ export default function MobileSaleOrderForm({ onBack, existingSaleOrder, initial
                 title={existingSaleOrder ? `Edit ${doc['SO No'] || ''}` : 'New Sale Order'}
                 subtitle={doc['Company Name'] || 'No company selected'}
                 onBack={onBack}
+                unsaved={[doc, items]}
                 onSave={handleSave}
                 isSaving={isSaving}
                 saveLabel="Save"

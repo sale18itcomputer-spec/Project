@@ -6,6 +6,7 @@ import { useData } from '@/contexts/DataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { generateTicketNo, updateRecord } from '@/services/api';
 import { formatToInputDate } from '@/utils/time';
 import { supabase } from '@/lib/supabase';
@@ -35,7 +36,7 @@ const ServiceTicketWindowContent: React.FC<ServiceTicketWindowContentProps> = ({
     const { fetchModule, serviceTickets, setServiceTickets, companies, contacts, serialNumbers, invoices } = useData();
     const { currentUser } = useAuth();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow, openWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow, openWindow } = useWindowManager();
 
     const [isReadOnly, setIsReadOnly] = useState(initialReadOnly);
     const [isSaving, setIsSaving] = useState(false);
@@ -63,6 +64,7 @@ const ServiceTicketWindowContent: React.FC<ServiceTicketWindowContentProps> = ({
         internal_notes: '',
         created_by: currentUser?.Name ?? '',
     });
+    useUnsavedWork(formData, { ignore: 'ticket_no' });
 
     const companyOptions = useMemo(
         () => companies ? [...new Set(companies.map(c => c['Company Name']).filter(Boolean))].sort() as string[] : [],
@@ -126,9 +128,9 @@ const ServiceTicketWindowContent: React.FC<ServiceTicketWindowContentProps> = ({
             });
             setIsReadOnly(true);
         } else {
-            closeWindow(windowId);
+            requestClose(windowId);
         }
-    }, [isEditMode, existingTicket, windowId, closeWindow]);
+    }, [isEditMode, existingTicket, windowId, requestClose]);
 
     const computeWarrantyStatus = useCallback((end?: string | null): ServiceTicket['warranty_status'] => {
         if (!end) return 'Unknown';
@@ -231,7 +233,7 @@ const ServiceTicketWindowContent: React.FC<ServiceTicketWindowContentProps> = ({
 
         const footer = isReadOnly ? (
             <div className="flex justify-between items-center w-full">
-                <button type="button" onClick={() => closeWindow(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
+                <button type="button" onClick={() => requestClose(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
                 <div className="flex items-center gap-2">
                     {isEditMode && (
                         linkedInvoice ? (

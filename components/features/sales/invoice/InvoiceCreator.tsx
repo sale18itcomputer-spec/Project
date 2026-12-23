@@ -18,13 +18,16 @@ import { formatToSheetDate, formatToInputDate, calcDueDate, dueDateForTerm } fro
 import { friendlyDbError, hasLineItemContent } from "../../../../utils/formatters";
 import PrintableInvoice from "../../../pdf/PrintableInvoice";
 import SuccessModal from "../../../modals/SuccessModal";
+import ConfirmationModal from "../../../modals/ConfirmationModal";
 import Spinner from "../../../common/Spinner";
 import DocumentEditorContainer from "../../../layout/DocumentEditorContainer";
 import { FileText, Download, PanelRight } from 'lucide-react';
 import { generatePDF } from "../../../../lib/pdfClient";
 import { useColumnWidths } from "@/hooks/useColumnWidths";
 import { ColumnWidthPopover } from "../ColumnWidthPopover";
-import { readFormDraft, useFormDraft } from "../../../../hooks/useFormDraft";
+import { readFormDraft } from "../../../../hooks/useFormDraft";
+import { useUnsavedWork } from "../../../../hooks/useUnsavedWork";
+import UnsavedBadge from "../../../common/UnsavedBadge";
 import { useToast } from "../../../../contexts/ToastContext";
 
 interface InvoiceCreatorProps {
@@ -81,13 +84,11 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
     const draftKey = existingInvoice ? `inv-edit-${existingInvoice['Inv No']}` : 'inv-new';
     const draft = useRef(readFormDraft<{ invoice: Partial<Invoice & { [key: string]: any }>; items: LineItem[] }>(draftKey)).current;
     const hasDraft = useRef(!!draft);
-    const submitted = useRef(false);
-    const [hasDraftState, setHasDraftState] = useState(!!draft);
-    const { save: saveDraft, clear: clearDraft } = useFormDraft(draftKey);
 
     const [items, setItems] = useState<LineItem[]>(() => draft?.items ?? [{ id: `item-${Date.now()}`, no: 1, itemCode: '', modelName: '', description: '', qty: 1, unitPrice: 0, amount: 0 }]);
 
     const [invoice, setInvoice] = useState<Partial<Invoice & { [key: string]: any }>>(() => draft?.invoice ?? {});
+    const { dirty, markSaved } = useUnsavedWork([invoice, items], { startsUnsaved: !existingInvoice && hasLineItemContent(items), ignore: existingInvoice ? undefined : 'Inv No' });
 
     const [showFormPanel, setShowFormPanel] = useState(true);
     const [signaturePadding, setSignaturePadding] = useState(0);
@@ -319,13 +320,6 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
         const coTin = co?.['Tin No'] || co?.['Patent'];
         if (coTin) setInvoice(prev => (prev['Tin No'] ? prev : { ...prev, 'Tin No': coTin }));
     }, [companies, invoice['Company Name'], invoice['Tin No'], invoice['Taxable']]);
-
-    useEffect(() => {
-        if (!invoice['Inv No']) return;
-        if (submitted.current) return;
-        saveDraft({ invoice, items });
-        setHasDraftState(true);
-    }, [invoice, items, saveDraft]);
 
     const totals = useMemo(() => {
         const subTotal = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
@@ -771,9 +765,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
 
             refetchModule('Invoices');
 
-            submitted.current = true;
-            clearDraft();
-            setHasDraftState(false);
+            markSaved();
             setSuccessInfo({ invNo: finalInvNo });
             return true;
         } catch (err: any) {
@@ -784,7 +776,12 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
         }
     };
 
+    // An unsaved invoice has no number of its own yet: the one shown can still go to another invoice.
+    const notSaved = dirty || (!existingInvoice && !successInfo);
+    const [askSave, setAskSave] = useState(false);
+
     const handleDownloadPDF = () => {
+        if (notSaved) { setAskSave(true); return; }
         const taxable = invoice['Taxable'] || 'NON-VAT';
 
         let pdfType: 'Tax Invoice' | 'Invoice' | 'Commercial Invoice' | 'Service Invoice';
@@ -930,22 +927,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 isSubmitting={isSubmitting}
                 leftActions={headerLeft}
                 rightActions={headerRight}
-                draftBadge={hasDraftState ? (
-                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-0.5 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        Unsaved draft
-                        <button
-                            type="button"
-                            title="Discard draft and reload"
-                            className="ml-0.5 text-amber-500/70 hover:text-rose-500 transition-colors leading-none"
-                            onClick={() => {
-                                clearDraft();
-                                setHasDraftState(false);
-                                hasDraft.current = false;
-                            }}
-                        >✕</button>
-                    </span>
-                ) : undefined}
+                draftBadge={dirty ? <UnsavedBadge /> : undefined}
             >
                 <div className="screen-only h-full flex relative overflow-hidden">
                     {/* Center area: PDF Preview */}
@@ -972,7 +954,7 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                 </div>
 
                 <div className="print-only">
-                    <PrintableInvoice {...printableProps} />
+                    {notSaved ? <p>This invoice is not saved yet. Save it first, then print it.</p> : <PrintableInvoice {...printableProps} />}
                 </div>
 
                 {successInfo && (
@@ -981,9 +963,31 @@ const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({ onBack, existingInvoice
                         onClose={onBack}
                         title="Invoice Saved!"
                         message={`Invoice ${successInfo.invNo} has been saved successfully.`}
-                        extraActions={undefined}
+                        extraActions={
+                            <button
+                                type="button"
+                                onClick={handleDownloadPDF}
+                                className="w-full h-10 rounded-xl font-semibold text-sm text-primary border border-primary/30 hover:bg-primary/10 transition-all flex items-center justify-center gap-2"
+                            >
+                                <Download className="w-4 h-4" /> Download PDF
+                            </button>
+                        }
                     />
                 )}
+
+                <ConfirmationModal
+                    isOpen={askSave}
+                    onClose={() => setAskSave(false)}
+                    onConfirm={() => { setAskSave(false); void handleSave(); }}
+                    title="Save the invoice first"
+                    confirmText="Save invoice"
+                    cancelText="Keep editing"
+                    variant="warning"
+                >
+                    {existingInvoice
+                        ? 'The changes on this invoice are not saved, so the PDF would not match the invoice in the system. Save it, then download the PDF.'
+                        : 'This invoice is not in the system yet, and its number is only reserved once it is saved. Save it, then download the PDF.'}
+                </ConfirmationModal>
             </DocumentEditorContainer>
 
         </>

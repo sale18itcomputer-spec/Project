@@ -17,7 +17,7 @@ const QuotationWindowContent: React.FC<QuotationWindowContentProps> = ({
     quoteNo,
     initialData,
 }) => {
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { requestClose, updateWindow } = useWindowManager();
     const { quotations } = useB2BData();
 
     const existingQuotation = useMemo(
@@ -33,7 +33,7 @@ const QuotationWindowContent: React.FC<QuotationWindowContentProps> = ({
 
     return (
         <QuotationCreator
-            onBack={() => closeWindow(windowId)}
+            onBack={() => requestClose(windowId)}
             existingQuotation={existingQuotation}
             initialData={initialData}
         />

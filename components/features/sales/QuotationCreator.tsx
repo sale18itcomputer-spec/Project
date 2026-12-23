@@ -25,7 +25,9 @@ import DocumentEditorContainer from "../../layout/DocumentEditorContainer";
 import { parseSheetValue, hasLineItemContent } from "../../../utils/formatters";
 import { ScrollArea } from "../../ui/scroll-area";
 import { useToast } from "../../../contexts/ToastContext";
-import { readFormDraft, useFormDraft } from "../../../hooks/useFormDraft";
+import { readFormDraft } from "../../../hooks/useFormDraft";
+import { useUnsavedWork } from "../../../hooks/useUnsavedWork";
+import UnsavedBadge from "../../common/UnsavedBadge";
 import SearchInput from '../../common/SearchInput';
 import { paymentTermOptions } from '@/utils/standardLists';
 
@@ -239,9 +241,6 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
     const draftKey = existingQuotation ? `quote-edit-${existingQuotation['Quote No']}` : 'quote-new';
     const draft = useRef(readFormDraft<{ quote: Partial<Quotation & { [key: string]: any }>; items: LineItem[] }>(draftKey)).current;
     const hasDraft = useRef(!!draft);
-    const submitted = useRef(false);
-    const [hasDraftState, setHasDraftState] = useState(!!draft);
-    const { save: saveDraft, clear: clearDraft } = useFormDraft(draftKey);
 
     const [items, setItems] = useState<LineItem[]>(() => draft?.items ?? [{ id: `item-${Date.now()}`, no: 1, itemCode: '', modelName: '', description: '', qty: 1, unitPrice: 0, amount: 0, commission: 0 }]);
 
@@ -390,6 +389,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
             ...initialData // Spread initial data to override defaults
         };
     });
+    const { dirty, markSaved } = useUnsavedWork([quote, items], { startsUnsaved: !existingQuotation && hasLineItemContent(items), ready: !itemsLoading, ignore: existingQuotation ? undefined : 'Quote No' });
 
     // Update local state when the calculated ID changes (only for new quotes)
     useEffect(() => {
@@ -410,13 +410,6 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
         const coTin = co?.['Tin No'] || co?.['Patent'];
         if (coTin) setQuote(prev => (prev['Tin No'] ? prev : { ...prev, 'Tin No': coTin }));
     }, [companies, quote['Company Name'], quote['Tin No'], quote['Tax Type']]);
-
-    useEffect(() => {
-        if (!quote['Quote No']) return;
-        if (submitted.current) return;
-        saveDraft({ quote, items });
-        setHasDraftState(true);
-    }, [quote, items, saveDraft]);
 
     // Auto-fill customer details from companies/contacts when coming from initialData (+Create).
     // Runs ONCE: this is a one-time initialisation from the +Create/duplicate payload, but
@@ -740,9 +733,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
                 }
             });
 
-            submitted.current = true;
-            clearDraft();
-            setHasDraftState(false);
+            markSaved();
             // Handle "Close (Win)" auto-conversion logic
             if (masterSheetData.Status === 'Close (Win)') {
                 // Open Success Modal with option to create Sale Order
@@ -1065,12 +1056,7 @@ const QuotationCreator: React.FC<QuotationCreatorProps> = ({ onBack, existingQuo
                 isSubmitting={isSubmitting}
                 leftActions={headerLeft}
                 rightActions={headerRight}
-                draftBadge={hasDraftState ? (
-                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-0.5 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        Unsaved draft
-                    </span>
-                ) : undefined}
+                draftBadge={dirty ? <UnsavedBadge /> : undefined}
             >
                 {error && (
                     <div className="mb-6 bg-rose-500/10 border-l-4 border-rose-500 text-rose-500 p-4 rounded-md text-sm flex items-start gap-3" role="alert">

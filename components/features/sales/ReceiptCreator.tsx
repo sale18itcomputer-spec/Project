@@ -9,7 +9,7 @@ import { saveNewReceipt } from '../../../services/recordPayment';
 import CorrectReceiptModal from '../../modals/CorrectReceiptModal';
 import { newTicket } from '../../../services/saveAll';
 import { formatToSheetDate, formatToInputDate } from '../../../utils/time';
-import { friendlyDbError } from '../../../utils/formatters';
+import { friendlyDbError, hasLineItemContent } from '../../../utils/formatters';
 import { FormSection, FormInput, FormSelect, FormTextarea } from '../../common/FormControls';
 import SearchableSelect from '../../common/SearchableSelect';
 import { ScrollArea } from '../../ui/scroll-area';
@@ -21,7 +21,10 @@ import { useToast } from '../../../contexts/ToastContext';
 import { generatePDF } from '@/lib/pdfClient';
 import { useColumnWidths } from '@/hooks/useColumnWidths';
 import { ColumnWidthPopover } from './ColumnWidthPopover';
-import { readFormDraft, useFormDraft } from '../../../hooks/useFormDraft';
+import { readFormDraft } from '../../../hooks/useFormDraft';
+import { useUnsavedWork } from "../../../hooks/useUnsavedWork";
+import UnsavedBadge from "../../common/UnsavedBadge";
+import { useLeaveConfirm } from "../../common/useLeaveConfirm";
 import { usePeriodLock } from '../../../hooks/usePeriodLock';
 import PdfPreviewPane from '../../pdf/PdfPreviewPane';
 import { checkPermission, resolvePermissions } from '../../../utils/permissions';
@@ -80,9 +83,6 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
     const draftKey = existingReceipt ? `rv-edit-${existingReceipt['RV No']}` : 'rv-new';
     const draft = useRef(readFormDraft<{ doc: Partial<Receipt>; items: LineItem[] }>(draftKey)).current;
     const hasDraft = useRef(!!draft);
-    const submitted = useRef(false);
-    const [hasDraftState, setHasDraftState] = useState(!!draft);
-    const { save: saveDraft, clear: clearDraft } = useFormDraft(draftKey);
 
     // Receipts are immutable artifacts of payment events. ReceiptCreator is now
     // only reachable in VIEW mode (open an existing receipt for printing/PDF).
@@ -119,6 +119,8 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
         { id: `item-${Date.now()}`, no: 1, itemCode: '', modelName: '', description: '', qty: 1, unitPrice: 0, amount: 0 }
     ]);
     const [doc, setDoc] = useState<Partial<Receipt>>(() => (!existingReceipt && draft?.doc) ? draft.doc : {});
+    const { dirty, markSaved } = useUnsavedWork([doc, items], { startsUnsaved: !existingReceipt && hasLineItemContent(items), ignore: existingReceipt ? undefined : 'RV No' });
+    const { leave, dialog: leaveDialog } = useLeaveConfirm(dirty, onBack);
 
     // Auto-generate RV No
     const calculatedNextRVNo = useMemo(() => {
@@ -232,14 +234,6 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
             }
         }
     }, [existingReceipt, initialData, calculatedNextRVNo]);
-
-    useEffect(() => {
-        if (existingReceipt) return;
-        if (!doc['RV No']) return;
-        if (submitted.current) return;
-        saveDraft({ doc, items });
-        setHasDraftState(true);
-    }, [doc, items, saveDraft, existingReceipt]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -386,9 +380,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                 if (result.completed) refetchModule('Invoices');
             }
             refetchModule('Receipts');
-            submitted.current = true;
-            clearDraft();
-            setHasDraftState(false);
+            markSaved();
             setSuccessInfo({ rvNo: savedNo });
         } catch (err: any) {
             addToast(friendlyDbError(err, 'receipt number') || 'Failed to save Receipt', 'error');
@@ -448,6 +440,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                 : cur
             );
             refetchModule('Receipts');
+            markSaved();
             addToast('Receipt updated', 'success');
             setEditing(false);
         } catch (err: any) {
@@ -560,16 +553,11 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
             <DocumentEditorContainer
                 title={isIssued ? `Receipt: ${doc['RV No']}` : 'New Receipt'}
                 subtitle={isIssued ? (editing ? 'Editing content · amount locked' : 'Issued payment record') : undefined}
-                onBack={onBack}
+                onBack={leave}
                 onSave={handleSave}
                 isSubmitting={isSubmitting}
                 rightActions={headerRight}
-                draftBadge={!isIssued && hasDraftState ? (
-                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-0.5 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        Unsaved draft
-                    </span>
-                ) : undefined}
+                draftBadge={dirty ? <UnsavedBadge /> : undefined}
             >
                 <div className="h-full flex overflow-hidden">
                     {/* PDF Preview */}
@@ -833,6 +821,7 @@ const ReceiptCreator: React.FC<Props> = ({ onBack, existingReceipt, initialData 
                 </div>
             </DocumentEditorContainer>
 
+            {leaveDialog}
             {successInfo && (
                 <SuccessModal
                     isOpen={!!successInfo}

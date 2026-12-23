@@ -9,6 +9,7 @@ import { formatToInputDate, parseDate, formatDay, calculateDueDate } from '@/uti
 import { useB2BData } from '@/hooks/useB2BData';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { useNavigation } from '@/contexts/NavigationContext';
 import { Check, Pencil, Trash2, Calendar, MessageSquare, MapPin, Plus, Loader2 } from 'lucide-react';
 import SearchableSelect from '@/components/common/SearchableSelect';
@@ -70,10 +71,11 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
     } = useB2BData();
 
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
     const { handleNavigation } = useNavigation();
 
     const [formData, setFormData] = useState<Partial<PipelineProject>>({});
+    useUnsavedWork(formData);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isReadOnly, setIsReadOnly] = useState(initialReadOnly);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -330,9 +332,9 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
             }
             setIsReadOnly(true);
         } else {
-            closeWindow(windowId);
+            requestClose(windowId);
         }
-    }, [isEditMode, existingData, windowId, closeWindow]);
+    }, [isEditMode, existingData, windowId, requestClose]);
 
     const relatedActivities = useMemo<UnifiedActivity[]>(() => {
         if (!existingData) return [];
@@ -416,7 +418,7 @@ const PipelineWindowContent: React.FC<PipelineWindowContentProps> = ({
                 <div className="flex items-center gap-3">
                     <button
                         type="button"
-                        onClick={() => closeWindow(windowId)}
+                        onClick={() => requestClose(windowId)}
                         className="font-semibold py-2 px-4 rounded-lg transition-colors duration-200 border border-border bg-card text-foreground hover:bg-muted text-sm"
                     >
                         Close

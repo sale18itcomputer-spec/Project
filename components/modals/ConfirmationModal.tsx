@@ -12,6 +12,7 @@ interface ConfirmationModalProps {
   title: string;
   children: React.ReactNode;
   confirmText?: string;
+  cancelText?: string;
   variant?: 'danger' | 'warning';
   isLoading?: boolean;
 }
@@ -23,6 +24,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   title,
   children,
   confirmText = "Delete",
+  cancelText = "Cancel",
   variant = 'danger',
   isLoading = false
 }) => {
@@ -97,7 +99,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             disabled={isLoading}
             className="w-full sm:w-auto justify-center rounded-lg bg-transparent px-4 py-2.5 text-sm font-semibold text-foreground border border-border hover:bg-muted transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Cancel
+            {cancelText}
           </button>
           <button
             type="button"

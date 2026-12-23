@@ -6,6 +6,7 @@ import { useData } from '@/contexts/DataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { usePermissions } from '@/hooks/usePermissions';
 import { generateInquiryNo, saveProductInquiry } from '@/services/api';
 import { formatToInputDate } from '@/utils/time';
@@ -56,7 +57,7 @@ const InquiryWindowContent: React.FC<InquiryWindowContentProps> = ({ windowId, i
   const { currentUser } = useAuth();
   const { addToast } = useToast();
   const { can } = usePermissions();
-  const { closeWindow, updateWindow } = useWindowManager();
+  const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
   const isAdmin = currentUser?.Role === 'Admin' || currentUser?.Role === 'Manager';
   const [isReadOnly, setIsReadOnly] = useState(initialReadOnly);
@@ -80,6 +81,8 @@ const InquiryWindowContent: React.FC<InquiryWindowContentProps> = ({ windowId, i
   });
 
   const [items, setItems] = useState<InquiryItem[]>([emptyItem()]);
+  const [itemsReady, setItemsReady] = useState(!inquiryId);
+  useUnsavedWork([formData, items], { ready: itemsReady, ignore: 'inquiry_no' });
   const [isSaving, setIsSaving] = useState(false);
 
   const companyOptions = useMemo(
@@ -115,6 +118,7 @@ const InquiryWindowContent: React.FC<InquiryWindowContentProps> = ({ windowId, i
   const loadItems = async (id: string) => {
     const { data } = await supabase.from('inquiry_items').select('*').eq('inquiry_id', id).order('line_number', { ascending: true });
     if (data && data.length > 0) setItems(data);
+    setItemsReady(true);
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -183,7 +187,7 @@ const InquiryWindowContent: React.FC<InquiryWindowContentProps> = ({ windowId, i
 
     const footer = isReadOnly ? (
       <div className="flex justify-between items-center w-full">
-        <button type="button" onClick={() => closeWindow(windowId)} className="px-4 py-2 rounded-lg border border-border text-sm font-semibold text-muted-foreground hover:text-foreground transition">
+        <button type="button" onClick={() => requestClose(windowId)} className="px-4 py-2 rounded-lg border border-border text-sm font-semibold text-muted-foreground hover:text-foreground transition">
           Close
         </button>
         <button type="button" onClick={() => setIsReadOnly(false)} className="px-4 py-2 rounded-lg bg-primary hover:brightness-110 text-primary-foreground text-sm font-bold transition flex items-center gap-2 shadow-md">
@@ -192,7 +196,7 @@ const InquiryWindowContent: React.FC<InquiryWindowContentProps> = ({ windowId, i
       </div>
     ) : (
       <div className="flex justify-between items-center w-full">
-        <button type="button" onClick={() => closeWindow(windowId)} className="px-4 py-2 rounded-lg border border-border text-sm font-semibold text-muted-foreground hover:text-foreground transition">
+        <button type="button" onClick={() => requestClose(windowId)} className="px-4 py-2 rounded-lg border border-border text-sm font-semibold text-muted-foreground hover:text-foreground transition">
           Cancel
         </button>
         <div className="flex items-center gap-2">

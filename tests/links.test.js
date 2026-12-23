@@ -61,6 +61,6 @@ test('the search in the Telegram app finds every kind of document and can open i
 test('converting a sale order issues nothing by itself, and never starts a second invoice', () => {
     const form = read('components/features/sales/invoice/InvoiceCreator.tsx'), from = form.indexOf('} else if (initialData?.soData) {');
     assert.match(form.slice(from, form.indexOf('initialData?.duplicateOf', from)), /'Status': 'Draft'/);
-    assert.equal([...form.matchAll(/handleSave\(\)/g)].length, 0, 'the form only saves when Save is pressed');
+    assert.equal([...form.matchAll(/(?<!onConfirm=\{\(\) => \{ setAskSave\(false\); void )handleSave\(\)/g)].length, 0, 'the form only saves when Save is pressed');
     assert.match(read('components/dashboards/sales/InvoiceDashboard.tsx'), /\.eq\('SO No', soNo\)\.neq\('Status', 'Cancel'\)/);
 });

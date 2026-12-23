@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef, useId } from 'react';
 import { Minus, X, ExternalLink } from 'lucide-react';
 import { ManagedWindow, SnapZone, useWindowManager } from '../../contexts/WindowManagerContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { UnsavedScopeContext, useUnsavedScope } from '../../hooks/useUnsavedWork';
 import ErrorBoundary from '../common/ErrorBoundary';
 
 const SNAP_MARGIN = 24;
@@ -15,7 +16,8 @@ const SNAP_MARGIN = 24;
  * WindowManagerContext state instead of local component state.
  */
 const ManagedWindowFrame: React.FC<{ win: ManagedWindow; isFocused: boolean }> = React.memo(({ win, isFocused }) => {
-    const { updateWindow, closeWindow, removeWindow, minimizeWindow, focusWindow } = useWindowManager();
+    const { updateWindow, requestClose, removeWindow, minimizeWindow, focusWindow } = useWindowManager();
+    const { scope, handlers } = useUnsavedScope(win.id);
 
     // Below the app-shell breakpoint the desktop floating-window model (drag,
     // resize, snap, cascade, pop-out) is unusable on touch, so windows render as
@@ -270,14 +272,16 @@ const ManagedWindowFrame: React.FC<{ win: ManagedWindow; isFocused: boolean }> =
                                 <Minus size={16} />
                             </button>
                         )}
-                        <button onClick={() => { win.onClose(); closeWindow(win.id); }} className={`${isMobile ? 'p-2.5' : 'p-1.5'} rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors`} aria-label="Close" title="Close">
+                        <button onClick={() => requestClose(win.id, win.onClose)} className={`${isMobile ? 'p-2.5' : 'p-1.5'} rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors`} aria-label="Close" title="Close">
                             <X size={isMobile ? 22 : 18} />
                         </button>
                     </div>
                 </div>
 
-                <div className={`@container flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-border ${win.noPadding ? 'p-0' : 'p-6'}`}>
-                    <ErrorBoundary name="This window">{win.content}</ErrorBoundary>
+                <div {...handlers} className={`@container flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-border ${win.noPadding ? 'p-0' : 'p-6'}`}>
+                    <UnsavedScopeContext.Provider value={scope}>
+                        <ErrorBoundary name="This window">{win.content}</ErrorBoundary>
+                    </UnsavedScopeContext.Provider>
                 </div>
 
                 {win.footer && (

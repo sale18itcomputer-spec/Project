@@ -6,6 +6,7 @@ import { useData } from '@/contexts/DataContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { generatePdiNo, savePdiRecord } from '@/services/api';
 import { formatToInputDate } from '@/utils/time';
 import { supabase } from '@/lib/supabase';
@@ -40,7 +41,7 @@ const PdiWindowContent: React.FC<PdiWindowContentProps> = ({ windowId, pdiId, in
     const { fetchModule, pdiRecords, setPdiRecords, companies, contacts } = useData();
     const { currentUser } = useAuth();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const [isReadOnly, setIsReadOnly] = useState(initialReadOnly);
     const [isSaving, setIsSaving] = useState(false);
@@ -65,6 +66,8 @@ const PdiWindowContent: React.FC<PdiWindowContentProps> = ({ windowId, pdiId, in
         created_by: currentUser?.Name ?? '',
     });
     const [items, setItems] = useState<PdiItem[]>([emptyItem(1)]);
+    const [itemsReady, setItemsReady] = useState(!isEditMode);
+    useUnsavedWork([formData, items], { ready: itemsReady, ignore: 'pdi_no' });
 
     const companyOptions = useMemo(
         () => companies ? [...new Set(companies.map(c => c['Company Name']).filter(Boolean))].sort() as string[] : [],
@@ -86,6 +89,7 @@ const PdiWindowContent: React.FC<PdiWindowContentProps> = ({ windowId, pdiId, in
     const loadItems = useCallback(async (pdiRecordId: string) => {
         const { data } = await supabase.from('pdi_items').select('*').eq('pdi_id', pdiRecordId).order('line_number', { ascending: true });
         if (data && data.length > 0) setItems(data);
+        setItemsReady(true);
     }, []);
 
     useEffect(() => {
@@ -120,9 +124,9 @@ const PdiWindowContent: React.FC<PdiWindowContentProps> = ({ windowId, pdiId, in
             loadItems(existingRecord.id!);
             setIsReadOnly(true);
         } else {
-            closeWindow(windowId);
+            requestClose(windowId);
         }
-    }, [isEditMode, existingRecord, loadItems, windowId, closeWindow]);
+    }, [isEditMode, existingRecord, loadItems, windowId, requestClose]);
 
     const handleSave = useCallback(async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
@@ -160,7 +164,7 @@ const PdiWindowContent: React.FC<PdiWindowContentProps> = ({ windowId, pdiId, in
 
         const footer = isReadOnly ? (
             <div className="flex justify-between items-center w-full">
-                <button type="button" onClick={() => closeWindow(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
+                <button type="button" onClick={() => requestClose(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">Close</button>
                 <button type="button" onClick={() => setIsReadOnly(false)} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-lg flex items-center gap-2 text-sm">
                     <Pencil size={16} /> Edit
                 </button>

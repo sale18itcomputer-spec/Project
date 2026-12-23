@@ -172,6 +172,7 @@ export default function MobileQuotationForm({ onBack, existingQuotation, initial
                 title={existingQuotation ? `Edit ${doc['Quote No'] || ''}` : 'New Quotation'}
                 subtitle={doc['Company Name'] || 'No company selected'}
                 onBack={onBack}
+                unsaved={[doc, items]}
                 onSave={handleSave}
                 isSaving={isSaving}
                 saveLabel="Save"

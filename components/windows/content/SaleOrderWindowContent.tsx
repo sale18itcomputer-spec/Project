@@ -17,7 +17,7 @@ const SaleOrderWindowContent: React.FC<SaleOrderWindowContentProps> = ({
     soNo,
     initialData,
 }) => {
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { requestClose, updateWindow } = useWindowManager();
     const { saleOrders } = useData();
 
     const existingSaleOrder = useMemo(
@@ -33,7 +33,7 @@ const SaleOrderWindowContent: React.FC<SaleOrderWindowContentProps> = ({
 
     return (
         <SaleOrderCreator
-            onBack={() => closeWindow(windowId)}
+            onBack={() => requestClose(windowId)}
             existingSaleOrder={existingSaleOrder}
             initialData={initialData}
         />

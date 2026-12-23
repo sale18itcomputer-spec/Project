@@ -8,6 +8,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useData } from '../../../contexts/DataContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { useWindowManager } from '../../../contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { Check, Pencil, Trash2 } from 'lucide-react';
 import ConfirmationModal from '../../modals/ConfirmationModal';
 import { paymentTermOptions, toPaymentTerm } from '../../../utils/standardLists';
@@ -28,7 +29,7 @@ const VendorWindowContent: React.FC<VendorWindowContentProps> = ({ windowId, ven
     const { currentUser } = useAuth();
     const { vendors } = useData();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const existingData = vendorId ? vendors?.find(v => v.id === vendorId) ?? null : null;
     const isEditMode = !!existingData;
@@ -36,6 +37,7 @@ const VendorWindowContent: React.FC<VendorWindowContentProps> = ({ windowId, ven
     const [formData, setFormData] = useState<Partial<Vendor>>(() =>
         existingData ?? { status: 'Active', created_by: currentUser?.Name || '' }
     );
+    useUnsavedWork(formData);
     const [isReadOnly, setIsReadOnly] = useState(initialReadOnly);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
@@ -93,7 +95,7 @@ const VendorWindowContent: React.FC<VendorWindowContentProps> = ({ windowId, ven
                             <Trash2 size={20} /> Delete
                         </button>
                         <div className="flex gap-3">
-                            <button type="button" onClick={() => closeWindow(windowId)} className="py-2 px-4 border rounded-lg">Close</button>
+                            <button type="button" onClick={() => requestClose(windowId)} className="py-2 px-4 border rounded-lg">Close</button>
                             <button type="button" onClick={() => setIsReadOnly(false)} className="bg-primary text-primary-foreground py-2 px-4 rounded-lg flex items-center gap-2">
                                 <Pencil size={20} /> Edit
                             </button>
@@ -101,7 +103,7 @@ const VendorWindowContent: React.FC<VendorWindowContentProps> = ({ windowId, ven
                     </>
                 ) : (
                     <div className="flex justify-end gap-3 w-full">
-                        <button type="button" onClick={() => closeWindow(windowId)} className="py-2 px-4 border rounded-lg">Cancel</button>
+                        <button type="button" onClick={() => requestClose(windowId)} className="py-2 px-4 border rounded-lg">Cancel</button>
                         <button type="submit" form={`vendor-form-${windowId}`} className="bg-primary text-primary-foreground py-2 px-4 rounded-lg flex items-center gap-2">
                             <Check size={20} /> Save Vendor
                         </button>

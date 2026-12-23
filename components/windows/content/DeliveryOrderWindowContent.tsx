@@ -21,7 +21,7 @@ const DeliveryOrderWindowContent: React.FC<DeliveryOrderWindowContentProps> = ({
     doNo,
     initialData,
 }) => {
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { requestClose, updateWindow } = useWindowManager();
     const { deliveryOrders } = useData();
 
     const existingDO = useMemo(
@@ -37,7 +37,7 @@ const DeliveryOrderWindowContent: React.FC<DeliveryOrderWindowContentProps> = ({
 
     return (
         <DeliveryOrderCreator
-            onBack={() => closeWindow(windowId)}
+            onBack={() => requestClose(windowId)}
             existingDO={existingDO}
             initialData={initialData}
         />

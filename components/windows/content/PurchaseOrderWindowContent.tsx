@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { supabase } from '@/lib/supabase';
 import { hasInventoryForPO } from '@/services/inventoryApi';
 import { purchaseTotals, rememberVendorPrices, savePurchaseOrder } from '@/services/purchaseOrder';
@@ -226,7 +227,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     const { can } = usePermissions();
     const canSave = can('purchase_orders', poId ? 'edit' : 'create');
     const { addToast } = useToast();
-    const { windows, openWindow, closeWindow, updateWindow } = useWindowManager();
+    const { windows, openWindow, closeWindow, requestClose, updateWindow } = useWindowManager();
 
     const existingPO = useMemo(
         () => (poId ? purchaseOrders?.find(po => po.id === poId) ?? null : null),
@@ -304,6 +305,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
     const [isSaving, setIsSaving] = useState(false);
     // Saving before the lines are in would remove them from the order.
     const [itemsReady, setItemsReady] = useState(!poId);
+    useUnsavedWork([formData, items], { startsUnsaved: !poId && hasLineItemContent(items), ready: itemsReady, ignore: poId ? undefined : 'po_number' });
     const [signaturePadding, setSignaturePadding] = useState(0);
 
     // Completing a PO that has no inventory yet normally books its lines into stock.
@@ -612,7 +614,7 @@ const PurchaseOrderWindowContent: React.FC<PurchaseOrderWindowContentProps> = ({
 
         const footer = (
             <div className="flex justify-between items-center w-full">
-                <button type="button" onClick={() => { closeWindow(previewWindowId); closeWindow(windowId); }} className="px-4 py-2 rounded-lg border border-border text-sm font-semibold text-muted-foreground hover:text-foreground transition">
+                <button type="button" onClick={() => requestClose(windowId, () => closeWindow(previewWindowId))} className="px-4 py-2 rounded-lg border border-border text-sm font-semibold text-muted-foreground hover:text-foreground transition">
                     Cancel
                 </button>
                 <div className="flex items-center gap-2">

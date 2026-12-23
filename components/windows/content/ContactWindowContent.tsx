@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWindowManager } from '@/contexts/WindowManagerContext';
+import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import { useNavigation } from '@/contexts/NavigationContext';
 import { formatToSheetDate, formatToInputDate, parseDate, formatDay, formatDisplayDate } from '@/utils/time';
 import { Check, Trash2, Loader2, Calendar, MessageSquare } from 'lucide-react';
@@ -36,10 +37,11 @@ const ContactWindowContent: React.FC<ContactWindowContentProps> = ({ windowId, c
     const { currentUser } = useAuth();
     const { contacts, setContacts, companies, projects, contactLogs, meetings, quotations } = useData();
     const { addToast } = useToast();
-    const { closeWindow, updateWindow } = useWindowManager();
+    const { closeWindow, requestClose, updateWindow } = useWindowManager();
     const { handleNavigation } = useNavigation();
 
     const [formData, setFormData] = useState<Partial<Contact>>({});
+    useUnsavedWork(formData);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
@@ -178,7 +180,7 @@ const ContactWindowContent: React.FC<ContactWindowContentProps> = ({ windowId, c
                     )}
                 </div>
                 <div className="flex items-center gap-3">
-                    <button type="button" onClick={() => closeWindow(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">
+                    <button type="button" onClick={() => requestClose(windowId)} className="font-semibold py-2 px-4 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-sm">
                         {isEditMode ? 'Close' : 'Cancel'}
                     </button>
                     <button type="submit" form={`contact-window-form-${windowId}`} disabled={isSubmitting} className="bg-primary hover:brightness-110 text-primary-foreground font-semibold py-2 px-4 rounded-md flex items-center text-sm disabled:opacity-50">
